@@ -26,13 +26,14 @@
         android:fullBackupContent="@xml/phone_backup_old"
         android:icon="@mipmap/ic_launcher"
         android:label="${label}"
-        android:supportsRtl="true"
+        android:supportsRtl="false"
         android:theme="@style/Theme.Hishab">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

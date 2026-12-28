@@ -1,5 +1,6 @@
 package app.hishab
 
+import androidx.compose.ui.test.performTouchInput
 import android.app.Application
 import android.os.Looper
 import androidx.activity.ComponentActivity
@@ -62,6 +63,7 @@ abstract class Screens {
 
     @Before fun open() {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        Thinking.on = Dispatchers.Unconfined
         val app = ApplicationProvider.getApplicationContext<Application>()
         database = Room.inMemoryDatabaseBuilder(app, HishabDatabase::class.java).allowMainThreadQueries().build()
         store = Store(database) { clock }
@@ -80,7 +82,8 @@ abstract class Screens {
         dao.insertAccounts(accounts.map { AccountRow(it.id, it.name, it.type) })
         dao.insert(entries.map { EntryRow(0, it.at, it.kind, it.amount, it.account, it.toAccount, it.fee, it.paidBack, it.paidBackAccount, it.category, it.person, it.note, it.picked) })
         bills.forEach { store.setBill(it) }
-        (settings + ("currency" to currency)).forEach { (k, v) -> store.set(k, v) }
+        // The hints have a test of their own.
+        (mapOf(Store.NO to "tour|tip.home|tip.money|tip.wheel") + settings + ("currency" to currency)).forEach { (k, v) -> store.set(k, v) }
     }
 
     protected val opening = listOf(
@@ -132,8 +135,8 @@ abstract class Screens {
         model.refresh()
         compose.setContent {
             CompositionLocalProvider(LocalThinking provides Dispatchers.Main.immediate, LocalVoice provides voice) {
-                HishabTheme(theme) {
-                    val screen by model.screen.collectAsState()
+                val screen by model.screen.collectAsState()
+                HishabTheme(theme, sizing = (screen as? Screen.Ready)?.state?.settings?.sizing ?: Sizing.NORMAL) {
                     val reply by model.reply.collectAsState()
                     when (val s = screen) {
                         is Screen.Ready -> AppScreen(s.state, reply, model, "BDT", start = tab)
@@ -164,12 +167,27 @@ abstract class Screens {
     private fun node(text: String): SemanticsNodeInteraction = compose.onAllNodesWithText(text)[0]
     protected fun there(text: String) = compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     protected fun need(text: String) { if (!there(text)) throw AssertionError("“$text” is not on the screen") }
+    /** For what takes a moment, like putting fifty entries somewhere else. */
+    protected fun waitFor(text: String) { val end = System.currentTimeMillis() + 10_000; while (!there(text) && System.currentTimeMillis() < end) settle(); need(text) }
     protected fun find(text: String) { compose.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText(text)); settle() }
-    protected fun tap(text: String) { node(text).let { runCatching { it.performScrollTo() }; settle(); it.performClick() }; settle() }
+    /** The tabs are away while reading on. A person goes back up a little to get them. */
+    private fun tabsBack(text: String) {
+        if (Tab.entries.any { it.label == text } && compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty())
+            compose.onAllNodes(hasScrollToNodeAction())[0].performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, 14f)); advanceEventTime(30) }; up() }.also { settle() }
+    }
+    protected fun tap(text: String) { tabsBack(text); node(text).let { runCatching { it.performScrollTo() }; settle(); it.performClick() }; settle() }
 
     /** The last one, for when a screen on top has the same words as the one under it. */
-    protected fun tapLast(text: String) { compose.onAllNodesWithText(text).let { it[it.fetchSemanticsNodes().lastIndex] }.let { runCatching { it.performScrollTo() }; it.performClick() }; settle() }
-    protected fun press(label: String) { compose.onAllNodes(hasContentDescription(label)).let { it[it.fetchSemanticsNodes().lastIndex] }.let { runCatching { it.performScrollTo() }; settle(); it.performClick() }; settle() }
+    protected fun tapLast(text: String) { tabsBack(text); compose.onAllNodesWithText(text).let { it[it.fetchSemanticsNodes().lastIndex] }.let { runCatching { it.performScrollTo() }; it.performClick() }; settle() }
+    /** The button at the bottom of the number pad: "Save 5 for Food". */
+    protected fun saveIt() { compose.onAllNodes(hasText("Save", substring = true) and androidx.compose.ui.test.hasClickAction()).let { it[it.fetchSemanticsNodes().lastIndex] }.performClick(); settle() }
+    private fun exists(label: String) = compose.onAllNodes(hasContentDescription(label)).fetchSemanticsNodes().isNotEmpty()
+    protected fun press(what: String) {
+        // A receipt has "Done", and the short "Saved" goes by itself.
+        val label = if (what == "Close" && !exists("Close")) "Done" else what
+        if (label == "Done" && !exists("Done")) return
+        compose.onAllNodes(hasContentDescription(label)).let { it[it.fetchSemanticsNodes().lastIndex] }.let { runCatching { it.performScrollTo() }; settle(); it.performClick() }; settle()
+    }
     protected fun top() { compose.onAllNodes(hasScrollToNodeAction())[0].performScrollToIndex(0); settle() }
     protected fun pad(keys: String) = keys.forEach { tapLast(it.toString()) }
     protected fun write(text: String, field: Int = 0) { compose.onAllNodes(hasSetTextAction())[field].performTextInput(text); settle() }

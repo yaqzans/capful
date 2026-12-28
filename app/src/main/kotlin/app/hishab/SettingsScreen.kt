@@ -79,24 +79,45 @@ internal fun SettingsScreen(state: HomeState, actions: Actions, open: (Over) -> 
     Page("Settings", onClose = onClose) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 24.dp)) {
             val monthly = state.bills.sumOf { it.perMonth }
-            Item({ Tile(R.drawable.ic_wallet) }, "What you pay with", state.usually(), arrow = true, onClick = { open(Over.Rules) })
-            Item({ Tile(R.drawable.ic_repeat) }, "Monthly bills", if (monthly > 0) "${state.book.money.format(monthly)} a month" else "Rent, Netflix, phone", arrow = true, onClick = { open(Over.Bills) })
-            Item({ Tile(R.drawable.ic_own_tag) }, "Sections", state.book.kinds.let { k -> k.take(4).joinToString(", ") { it.label } + if (k.size > 4) " and ${k.size - 4} more" else "" }, arrow = true, onClick = { open(Over.Sections) })
-            Item({ Tile(R.drawable.ic_list) }, "Home screen", "What is on it, and where", arrow = true, onClick = { open(Over.Arrange) })
-            Item({ Tile(R.drawable.ic_cloud) }, "Backup", state.backedUp(), arrow = true, onClick = { open(Over.Backup) })
-            Item({ Coin(state.book.money) }, "Currency", Currencies.name(state.book.money.code, Locale.getDefault()), arrow = true, last = true, onClick = { open(Over.Currency) })
+            Card {
+            Item({ Tile(R.drawable.ic_wallet, nth = 0) }, "What you pay with", state.usually(), arrow = true, onClick = { open(Over.Rules) })
+            Item({ Tile(R.drawable.ic_repeat, nth = 1) }, "Monthly bills", if (monthly > 0) "${state.book.money.format(monthly)} a month" else "Rent, Netflix, phone", arrow = true, onClick = { open(Over.Bills) })
+            Item({ Tile(R.drawable.ic_own_tag, nth = 2) }, "Sections", state.book.kinds.let { k -> k.take(4).joinToString(", ") { it.label } + if (k.size > 4) " and ${k.size - 4} more" else "" }, arrow = true, onClick = { open(Over.Sections) })
+            Item({ Tile(R.drawable.ic_list, nth = 3) }, "Home screen", "What is on it, and where", arrow = true, onClick = { open(Over.Arrange) })
+            Item({ Tile(R.drawable.ic_cloud, nth = 4) }, "Backup", state.backedUp(), arrow = true, onClick = { open(Over.Backup) })
+            Item({ Coin(state.book.money) }, "Currency", Currencies.name(state.book.money.code, Locale.getDefault()), arrow = true, onClick = { open(Over.Currency) })
+                Item({ Tile(R.drawable.ic_bulb, nth = 5) }, "How it works", "Everything you can do, and where", arrow = true, last = true, onClick = { open(Over.Guide) })
+            }
+            Section("Size") {
+                Segments(Sizing.entries.map { it.label }, s.sizing.ordinal, Modifier.padding(horizontal = Side)) { actions.set(Settings.SIZE, Sizing.entries[it].name) }
+            }
             Section("Look") {
                 Segments(Look.entries.map { it.label }, s.look.ordinal, Modifier.padding(horizontal = Side)) { actions.set(Store.LOOK, Look.entries[it].name) }
                 if (s.look == Look.AUTO) Text("Light by day, dark from seven in the evening.", Modifier.padding(start = Side, end = Side, top = 8.dp), colors.dim, style = Type.small)
                 if (s.look != Look.DARK) Palettes(if (s.look == Look.AUTO) "By day" else null, false, s.day) { actions.set(Settings.DAY, it.name) }
                 if (s.look != Look.LIGHT) Palettes(if (s.look == Look.AUTO) "In the evening" else null, true, s.evening) { actions.set(Settings.EVENING, it.name) }
             }
+            Section("Your week") {
+                @Composable fun days(title: String, now: java.time.DayOfWeek, key: String) {
+                    Text(title, Modifier.padding(start = Side, end = Side, top = 4.dp, bottom = 6.dp), colors.dim, style = Type.small)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Side - 5.dp).padding(bottom = 10.dp), Arrangement.spacedBy(4.dp)) {
+                        (0L..6L).map { java.time.DayOfWeek.SATURDAY.plus(it) }.forEach { d ->
+                            val on = d == now
+                            Box(Modifier.weight(1f).semantics { selected = on; contentDescription = "$title ${d.name.lowercase()}" }.tap { actions.set(key, d.name) }.height(42.dp).background(if (on) colors.touch else colors.soft, ControlShape), Alignment.Center) {
+                                Text(d.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH), color = if (on) colors.onTouch else colors.text, style = Type.small, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                }
+                days("It starts on", s.weekStart, Settings.WEEK_START)
+                if (s.weekly) days("The report comes on", s.reportDay, Settings.REPORT_DAY)
+                Choice(R.drawable.ic_bars, "Weekly report", "One notification, in the evening. It's always on Insights too.", s.weekly, last = true) { actions.set(Settings.WEEKLY, if (it) "yes" else "no") }
+            }
             Section("On and off") {
-                Choice(R.drawable.ic_sound, "Sounds", "A small click when something is written down.", s.sound) { actions.set(Settings.SOUND, if (it) "yes" else "no") }
+                Choice(R.drawable.ic_sound, "Sounds", "Soft keys, the ticking of the wheel, and a click when something is written down. None when the phone is on silent.", s.sound) { actions.set(Settings.SOUND, if (it) "yes" else "no") }
                 Choice(R.drawable.ic_message, "Read payment messages", "When your bank or wallet texts you, it's written down. Nothing leaves your phone.", s.messages && mayRead()) { on ->
                     if (on && !mayRead()) ask.launch(Manifest.permission.RECEIVE_SMS) else actions.set(Settings.MESSAGES, if (on) "yes" else "no")
                 }
-                Choice(R.drawable.ic_bars, "Sunday summary", "One short notification about your week.", s.weekly) { actions.set(Settings.WEEKLY, if (it) "yes" else "no") }
                 Choice(R.drawable.ic_eye_off, "Hide my money", "Dots instead of what you have, here and on the widget.", s.hidden, last = true) { actions.set(Settings.HIDDEN, if (it) "yes" else "no") }
             }
             Section("About") {
@@ -162,7 +183,7 @@ internal fun WhichPhone(state: HomeState, actions: Actions) {
         R.drawable.ic_own_phone, "Your Drive has something else",
         detail = "${if (things == 1) "1 thing" else "$things things"} from ${model.ifEmpty { "another phone" }}, saved ${state.at(made)}. Here you have ${state.entries.count { it.kind != Kind.OPENING }}. Which one counts?",
     ) {
-        Row(Modifier.padding(start = 34.dp, top = 12.dp), Arrangement.spacedBy(8.dp)) { Small("The one in Drive", true) { actions.choose(true) }; Small("This phone") { actions.choose(false) } }
+        Chips(Modifier.padding(start = 34.dp, top = 12.dp)) { Small("The one in Drive", true) { actions.choose(true) }; Small("This phone") { actions.choose(false) } }
     }
 }
 
@@ -171,30 +192,41 @@ internal fun BackupScreen(state: HomeState, actions: Actions, onClose: () -> Uni
     val s = state.settings
     val context = LocalContext.current
     var replacing by remember { mutableStateOf<Uri?>(null) }
+    var wiping by rememberSaveable { mutableStateOf(false) }
     val copy = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(actions::saveCopy) }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { replacing = it }
     val table = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { it?.let(actions::exportTable) }
     Page("Backup", onClose = onClose) {
         replacing?.let { uri ->
             Notice(R.drawable.ic_restore, "Replace everything with this backup?", detail = "What is in the app now goes away. A copy of it stays on this phone.") {
-                Row(Modifier.padding(start = 34.dp, top = 12.dp), Arrangement.spacedBy(8.dp)) {
+                Chips(Modifier.padding(start = 34.dp, top = 12.dp)) {
                     Small("Keep mine", true) { replacing = null }
                     Small("Replace") { actions.restore(uri); onClose() }
                 }
             }
             return@Page
         }
+        if (wiping) {
+            Notice(R.drawable.ic_cloud, "Delete your backup from Google Drive?", detail = "All of Capful's backups there go for good, from every phone. What is on this phone stays. It is signed out too, so nothing goes back up by itself.") {
+                Chips(Modifier.padding(start = 34.dp, top = 12.dp)) {
+                    Small("Keep it", true) { wiping = false }
+                    Small("Delete it") { wiping = false; actions.wipeDrive() }
+                }
+            }
+            return@Page
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             WhichPhone(state, actions)
-            Column(Modifier.padding(start = Side, end = Side, top = 6.dp, bottom = 14.dp)) {
+            Card { Column(Modifier.padding(start = Side - 5.dp, end = Side - 5.dp, top = 16.dp, bottom = 16.dp)) {
+                val whose = s.driveAccount?.takeIf { "@" in it }?.let { "\n$it" }.orEmpty()
                 Text(when { s.driveAccount == null -> "One sign-in, and it looks after itself."; s.driveAsks -> "Google wants you to sign in again"; else -> "In your Google Drive, by itself" }, style = Type.card)
                 Text(
                     when {
                         s.driveAccount == null -> "It saves to your own Google Drive every day and after every change, also when the app is closed. On a new phone you sign in, and carry on."
                         s.driveAsks -> "It can't save until then. Nothing is lost."
                         s.failingSince != null && s.backedUp != null -> "Last saved ${state.at(s.backedUp)}. It tries again as soon as there is a connection."
-                        s.backedUp != null -> "Saved ${state.at(s.backedUp)}. The last seven days are kept. ${s.driveAccount}"
-                        else -> "It saves as soon as there is a connection. ${s.driveAccount}"
+                        s.backedUp != null -> "Saved ${state.at(s.backedUp)}. The last seven days are kept.$whose"
+                        else -> "It saves as soon as there is a connection.$whose"
                     },
                     Modifier.padding(top = 4.dp), colors.dim,
                 )
@@ -207,10 +239,12 @@ internal fun BackupScreen(state: HomeState, actions: Actions, onClose: () -> Uni
                 }
                 val phone = remember { PhoneBackup.last(context) }
                 Text(if (phone != null) "Your phone's own backup has it too, from ${state.at(phone)}." else "Your phone's own backup takes it along as well, if that is on.", Modifier.padding(top = 12.dp), colors.dim, style = Type.small)
-            }
+            } }
+            Box(Modifier.height(6.dp))
             Item({ Tile(R.drawable.ic_restore) }, "Bring back a file", "After a mistake, or from another phone", arrow = true, onClick = { restore.launch(Backup.KINDS) })
             Item({ Tile(R.drawable.ic_note) }, "Save a copy yourself", "One file, wherever you want it", arrow = true, onClick = { copy.launch("capful-${state.today}.json") })
             Item({ Tile(R.drawable.ic_table) }, "Save as a spreadsheet", "Opens in Excel or Google Sheets", arrow = true, last = true, onClick = { table.launch("capful-${state.today}.csv") })
+            if (s.driveAccount != null) TextLink("Delete my backup from Drive", Modifier.padding(start = 8.dp, top = 10.dp), color = colors.bad) { wiping = true }
             val first = remember(state.entries) { state.entries.filter { it.kind != Kind.OPENING }.minOfOrNull(state::day) }
             Section("What it keeps") {
                 val people = remember(state.entries) { state.entries.mapNotNull { it.person?.lowercase() }.distinct().size }

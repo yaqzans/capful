@@ -1,5 +1,6 @@
 package app.hishab
 
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.heightIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -62,16 +63,17 @@ internal fun ArrangeScreen(state: HomeState, actions: Actions, onClose: () -> Un
 
 @Composable
 private fun PartRow(part: Shown, modifier: Modifier, up: List<Shown>?, down: List<Shown>?, onMove: (List<Shown>) -> Unit, onSwitch: (Boolean) -> Unit) {
+    OnCard {
     val name = part.block.label
-    val line = colors.line
-    Row(modifier.lineBelow(line, Side + 36.dp).fillMaxWidth().heightIn(min = 60.dp).padding(start = Side, end = 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Picture(part.block.icon, colors.accent, Modifier.alpha(if (part.on) 1f else 0.4f))
-        Text(name, Modifier.weight(1f).padding(start = 14.dp), if (part.on) colors.text else colors.dim, style = Type.strong, maxLines = 2)
+    Row(modifier.padding(horizontal = 9.dp, vertical = 2.dp).clip(ControlShape).background(colors.ground).fillMaxWidth().heightIn(min = 60.dp).padding(start = 14.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (part.on) Tile(part.block.icon) else Tile(part.block.icon, ground = colors.soft, color = colors.dim)
+        Text(name, Modifier.weight(1f).padding(start = 14.dp), if (part.on) colors.text else colors.dim, style = Type.strong, maxLines = if (roomy()) 2 else 4)
         if (part.block != Block.LINE) {
             Arrow("Move $name up", up, 180f, onMove)
             Arrow("Move $name down", down, 0f, onMove)
         }
         OnOff(part.on, name, onSwitch)
+    }
     }
 }
 

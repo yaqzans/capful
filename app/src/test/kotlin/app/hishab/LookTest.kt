@@ -60,7 +60,7 @@ class LookTest : Screens() {
     @Test fun pages() {
         usualLife()
         show()
-        press("Number pad"); pad("250"); picture("5-entry")
+        press("Number pad"); pad("250"); tapLast("Food"); picture("5-entry")
         tap("Move"); picture("5-entry-move")
         press("Close")
         tap("Money"); tap("Bank"); picture("6-place")
@@ -80,11 +80,31 @@ class LookTest : Screens() {
 
     @Test fun firstTime() {
         show()
+        picture("0-setup-0"); write("euro"); tap("Euro"); picture("0-setup-0b"); need("Count in Euro"); press("Clear"); find("US Dollar"); tap("US Dollar"); tap("Count in US Dollar")
         picture("0-setup-1")
-        tap("Bank"); tap("bKash"); picture("0-setup-2")
+        tap("Bank"); tap("PayPal"); picture("0-setup-2")
         tap("Next"); pad("340"); picture("0-setup-3"); tap("Next"); pad("4100"); tap("Next"); tap("Nothing"); picture("0-setup-4")
         tap("Cash"); picture("0-setup-5")
     }
+
+    /** The first page and the tour, caught at three moments each. None of them may look empty or unfinished. */
+    private fun tour(name: String, currency: String = "USD") {
+        life(opening, currency = currency, settings = mapOf(Store.NO to "")); show()
+        for (n in 1..6) {
+            picture("tour/$name-$n-a"); compose.mainClock.advanceTimeBy(2_600); picture("tour/$name-$n-b"); compose.mainClock.advanceTimeBy(3_300); picture("tour/$name-$n-c")
+            tapLast(if (n < 6) "Next" else "Start")
+        }
+        need("You have")
+    }
+    @Test fun tourInDollars() = tour("usd")
+    @Test fun tourInYen() = tour("jpy", "JPY")
+    @Test fun tourInCaps() = tour("caps", "CAPS")
+    @Test @Config(qualifiers = "w320dp-h533dp-hdpi", fontScale = 1.3f) fun tourOnALittlePhone() = tour("little")
+    @Test @Config(qualifiers = "w800dp-h1280dp-xhdpi") fun tourOnATablet() = tour("tablet")
+    @Test @Config(qualifiers = "w673dp-h841dp-xhdpi") fun tourOnAFoldable() = tour("fold")
+
+    @Test @Config(qualifiers = "w320dp-h533dp-hdpi", fontScale = 1.3f)
+    fun firstPageOnALittlePhone() { show(); picture("0-setup-little"); tap("Count in bottle caps"); need("Where do you keep money?") }
 
     /** The made-up life as a file, to put on a phone (see VoiceLab). */
     @Test fun seed() {

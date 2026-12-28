@@ -23,3 +23,15 @@ To teach it something new, add lines there, create the file `~/.cache/hishab-tra
 
 Last result: rules alone 57%, learned 89.5%, and 94.5% when it is sure (87% of the time). When it
 isn't sure the app asks.
+
+## What each number means, and which words are the thing
+
+`net.bin` is a small network (two layers that read the sentence from both ends, 249 KB as small whole numbers). For every number
+it says whether it was spent, came in, was lent, how many, the price of one, or no money at all. For every word it says whether
+it belongs to what was bought. `core/.../Net.kt` runs it on the phone.
+
+- `roles/a.txt` to `g.txt`: sentences with every number marked. `roles/things-a.txt` and `-b.txt`: stories with the things marked too.
+- `python3 roles/net.py cv` judges it on sentences it hasn't learned from, `python3 roles/net.py export` teaches it with everything
+  and writes `net.bin` (about half an hour on one core, with PyTorch). `RolesTest` checks that the app reads it the same way.
+
+On difficult sentences it had never seen: the older table of clues had every number right in 56 of 100, the network in 65 of 100.

@@ -248,11 +248,17 @@ class Store(private val database: HishabDatabase, private val now: () -> Long = 
     /** The conversation of the text box, the microphone and the notification. */
     val chat = Chat(this, now)
 
+    private var made: Triple<List<Any>, Long, HomeState>? = null
+
     /** Null until setup is finished. */
     val state: Flow<HomeState?> = combine(dao.entries(), dao.accounts(), dao.learned(), dao.settings(), dao.bills()) { entries, accounts, learned, rows, bills ->
         val settings = rows.associate { it.name to it.value }
         val currency = settings[CURRENCY]
         if (currency == null || accounts.isEmpty()) return@combine null
+        // Nothing changed: then it is still the same state, with everything that was read and worked out in it. Without this every
+        // message had to be understood from the very beginning, and the first one took a second and a half on a slow phone.
+        val from = listOf(entries, accounts, learned, rows, bills); val time = now()
+        synchronized(this@Store) { made }?.let { (of, at, made) -> if (of == from && time - at in 0..300_000 && made.today == Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate()) return@combine made }
         val all = entries.map { it.toEntry() }
         // A removed place stays away only while it is empty. When the line that emptied it is taken back or changed, its money
         // is in the total again, so the place has to be there too.
@@ -264,7 +270,7 @@ class Store(private val database: HishabDatabase, private val now: () -> Long = 
             learned.associate { it.word to Learned(it.category, it.account) },
             Instant.ofEpochMilli(now()), ZoneId.systemDefault(),
             Settings(settings), bills.map { it.toBill() },
-        )
+        ).also { new -> synchronized(this@Store) { made = Triple(from, time, new) } }
     }.flowOn(Dispatchers.Default)
 
     suspend fun setting(name: String): String? = dao.settings().first().find { it.name == name }?.value
@@ -315,7 +321,7 @@ class Store(private val database: HishabDatabase, private val now: () -> Long = 
         dao.put(known.map { it.toRow() })
         val added = dao.insert(fresh.map { it.toRow() }).zip(fresh) { id, e -> e.copy(id = id) }
         last = Step(added.map { it.id }, old)
-        old.zip(stamped).filter { (a, b) -> a.kind == b.kind }.forEach { (a, b) -> learn(a, b) }
+        old.zip(stamped).filter { (a, b) -> a.kind == b.kind && a != b }.distinctBy { (a, b) -> listOf(a.note, a.person, a.category, b.note, b.person, b.category) }.forEach { (a, b) -> learn(a, b) }
         known + added
     }
 

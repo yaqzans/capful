@@ -1,5 +1,14 @@
 package app.hishab
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,7 +54,7 @@ import kotlin.math.abs
 
 /** What you have, what just happened, and the text box. */
 @Composable
-internal fun HomeTab(state: HomeState, reply: Reply?, actions: Actions, typed: String?, onTyped: () -> Unit, open: (Over) -> Unit, look: (Looking) -> Unit, go: (Tab) -> Unit) {
+internal fun HomeTab(state: HomeState, reply: Reply?, actions: Actions, typed: String?, onTyped: () -> Unit, folded: Boolean, open: (Over) -> Unit, look: (Looking) -> Unit, go: (Tab) -> Unit) {
     var example by remember { mutableStateOf<String?>(null) }
     val voice = rememberVoice(state, actions::peek) { actions.say(it, spoken = true) }
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -53,6 +62,7 @@ internal fun HomeTab(state: HomeState, reply: Reply?, actions: Actions, typed: S
             val on = state.settings.layout.filter { it.on }.map { it.block }
             item("top") { MonthTop(state, Block.LINE in on, { actions.set(Settings.HIDDEN, if (state.settings.hidden) "no" else "yes") }) { open(Over.Settings) } }
             if (state.entries.any { it.spending > 0 }) item("glance") { Glance(state) }
+            if (state.entries.any { it.spending > 0 }) item("tip") { Tip(state, actions, "home", "Drag the handle on the graph to see any day, back or ahead.") }
             item("notice") { TheOneNotice(state, actions, open, go, voice?.let { v -> { v.listenLong() } }) }
             val used = state.entries.any { it.kind != Kind.OPENING && it.kind != Kind.OLD_LOAN && it.kind != Kind.OLD_DEBT }
             if (!used) item("start") { Start(state) { example = it } }
@@ -73,7 +83,7 @@ internal fun HomeTab(state: HomeState, reply: Reply?, actions: Actions, typed: S
                 Box(Modifier.fillMaxWidth().padding(top = 18.dp), Alignment.Center) { TextLink("Change this screen", color = colors.dim) { open(Over.Arrange) } }
             }
         }
-        Composer(state, reply, actions, typed ?: example, { example = null; onTyped() }, voice, { open(Over.New()) }, { open(Over.Fix(it.id, amount = true)) }) { open(Over.Fix(it.id)) }
+        Composer(state, reply, actions, typed ?: example, { example = null; onTyped() }, voice, folded, { open(Over.New()) }, { open(Over.Fix(it.id, amount = true)) }) { open(Over.Fix(it.id, back = it.kind == Kind.LEND && it.person == "")) }
     }
 }
 
@@ -120,14 +130,14 @@ private fun TheOneNotice(state: HomeState, actions: Actions, open: (Over) -> Uni
             )
         }
         slow != null -> Notice(R.drawable.ic_people, "${slow.first} usually pays back sooner", detail = if (state.settings.hidden) "It has been longer than usual." else "${money.format(slow.second)} is still open, longer than usual.") {
-            Row(Modifier.padding(start = 34.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) {
+            Chips(Modifier.padding(start = 34.dp, top = 10.dp)) {
                 Small("Have a look", true) { open(Over.Person(slow.first)) }
                 Small("Okay") { actions.turnDown("slow ${slow.first} ${slow.second}") }
             }
         }
         quiet >= 2 && state.entries.count { it.kind == Kind.EXPENSE } > 3 && "quiet ${state.today}" !in state.settings.no ->
             Notice(R.drawable.ic_day, "Nothing for $quiet days", detail = listOfNotNull(meanwhile, "Tell what you remember, all in one go. A rough guess is fine.").joinToString(" ")) {
-                Row(Modifier.padding(start = 34.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) {
+                Chips(Modifier.padding(start = 34.dp, top = 10.dp)) {
                     if (tell != null) Small("Say it", true) { tell() }
                     Small("I spent nothing") { actions.turnDown("quiet ${state.today}") }
                 }
@@ -137,7 +147,7 @@ private fun TheOneNotice(state: HomeState, actions: Actions, open: (Over) -> Uni
             val before = months.getOrNull(months.lastIndex - 2)?.takeIf { it.spent > 0 }
             val than = before?.let { b -> (gone.spent - b.spent).let { d -> if (d == 0L) null else "${money.format(abs(d))} ${if (d < 0) "less" else "more"} than ${b.month.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)}" } }
             Notice(R.drawable.ic_bars, "$name in short", detail = if (state.settings.hidden) "Have a look back" else listOfNotNull("${money.format(gone.spent)} spent", than).joinToString(", ") + ".") {
-                Row(Modifier.padding(start = 34.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) {
+                Chips(Modifier.padding(start = 34.dp, top = 10.dp)) {
                     Small("Look back", true) { open(Over.Back(gone.month)) }
                     Small("Okay") { actions.turnDown("month ${gone.month}") }
                 }
@@ -154,7 +164,7 @@ private fun TheOneNotice(state: HomeState, actions: Actions, open: (Over) -> Uni
             }
         }
         spotted != null -> Notice(R.drawable.ic_repeat, "Is ${spotted.name} a monthly bill?", detail = "Then it writes itself down, next on ${state.sayDay(spotted.next)}.") {
-            Row(Modifier.padding(start = 34.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) {
+            Chips(Modifier.padding(start = 34.dp, top = 10.dp)) {
                 Small("Yes", true) { actions.setBill(spotted) }
                 Small("No") { actions.turnDown(Parser.keyOf(spotted.name)) }
             }
@@ -162,19 +172,19 @@ private fun TheOneNotice(state: HomeState, actions: Actions, open: (Over) -> Uni
         // Asked once, after the first few things, when someone has seen how it works.
         state.summary.owed.isEmpty() && state.summary.owes.isEmpty() && "owes" !in state.settings.no && state.entries.count { it.kind == Kind.EXPENSE } in 1..12 && state.entries.none { it.person != null } ->
             Notice(R.drawable.ic_people, "Does anyone owe you, or do you owe someone?", detail = "Write it down once and you'll never have to remember it.") {
-                Row(Modifier.padding(start = 34.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) {
+                Chips(Modifier.padding(start = 34.dp, top = 10.dp)) {
                     Small("Add it", true) { go(Tab.MONEY) }
                     Small("No") { actions.turnDown("owes") }
                 }
             }
         // Once there is something to lose, and only until it is answered.
         state.settings.driveAccount == null && state.entries.count { it.kind == Kind.EXPENSE } >= 5 && "drive" !in state.settings.no -> Notice(R.drawable.ic_cloud, "Keep this safe?", detail = "Sign in once, and it saves itself to your own Google Drive. A new phone carries on from there.") {
-            Row(Modifier.padding(start = 34.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) { Small("Sign in with Google", true) { actions.signIn() }; Small("Not now") { actions.turnDown("drive") } }
+            Chips(Modifier.padding(start = 34.dp, top = 10.dp)) { Small("Sign in with Google", true) { actions.signIn() }; Small("Not now") { actions.turnDown("drive") } }
         }
         tip != null -> Notice(R.drawable.ic_bulb, tip.title, detail = tip.tip ?: tip.detail, onClick = { go(Tab.INSIGHTS) })
         cash != null && counted != null && counted >= 14 && "count ${state.today.minusDays(state.today.dayOfWeek.value - 1L)}" !in state.settings.no ->
             Notice(R.drawable.ic_cash, "Does your cash still match?", detail = "Last counted $counted days ago.") {
-                Row(Modifier.padding(start = 34.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) {
+                Chips(Modifier.padding(start = 34.dp, top = 10.dp)) {
                     Small("Count it", true) { open(Over.Place(cash.id)) }
                     Small("Not now") { actions.turnDown("count ${state.today.minusDays(state.today.dayOfWeek.value - 1L)}") }
                 }
@@ -222,7 +232,26 @@ internal fun EntryRow(state: HomeState, e: Entry, last: Boolean = false, day: Bo
 private fun Latest(state: HomeState, open: (Over) -> Unit, onAll: () -> Unit) {
     val some = remember(state.entries) { state.entries.filter { it.kind != Kind.OPENING && it.kind != Kind.OLD_LOAN && it.kind != Kind.OLD_DEBT && it.heldChange == 0L }.take(5) }
     Section("Latest", action = "See all" to onAll) {
-        some.forEach { e -> androidx.compose.runtime.key(e.id) { EntryRow(state, e, e == some.last(), day = true) { open(Over.Fix(e.id)) } } }
+        // A new line rises out of the text box into its place, and one that is taken back folds away.
+        val rows = remember { mutableListOf<Pair<Entry, MutableTransitionState<Boolean>>>() }
+        remember(some) {
+            val first = rows.isEmpty()
+            rows.removeAll { (_, at) -> at.isIdle && !at.currentState }
+            rows.forEach { (e, at) -> at.targetState = some.any { it.id == e.id } }
+            some.forEachIndexed { i, e ->
+                val had = rows.indexOfFirst { it.first.id == e.id }
+                if (had >= 0) rows[had] = e to rows[had].second
+                else rows.add((some.getOrNull(i - 1)?.let { b -> rows.indexOfFirst { it.first.id == b.id } + 1 } ?: 0).coerceAtMost(rows.size), e to MutableTransitionState(first).apply { targetState = true })
+            }
+            rows.toList()
+        }.forEach { (e, at) ->
+            androidx.compose.runtime.key(e.id) {
+                AnimatedVisibility(
+                    at, enter = expandVertically(tween(260, easing = Settle), Alignment.Top) + slideInVertically(tween(300, easing = Settle)) { it } + fadeIn(tween(200, 60)),
+                    exit = shrinkVertically(tween(220, easing = Settle), Alignment.Top) + slideOutHorizontally(tween(220)) { -it / 3 } + fadeOut(tween(140)),
+                ) { EntryRow(state, e, e.id == some.lastOrNull()?.id, day = true) { open(Over.Fix(e.id)) } }
+            }
+        }
     }
 }
 
@@ -243,7 +272,7 @@ private fun SpentThisMonth(state: HomeState, onMore: () -> Unit) {
             PartsBar(s.monthByCategory.map { it.second }, Modifier.padding(top = 12.dp, bottom = 6.dp))
             s.monthByCategory.take(4).forEachIndexed { i, (kind, amount) ->
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).background(if (i == 0) colors.accent else colors.kinds[(i - 1) % colors.kinds.size].first, CircleShape))
+                    Box(Modifier.size(10.dp).background(colors.shades[i % colors.shades.size].first, CircleShape))
                     Text(kind?.label ?: "No kind yet", Modifier.weight(1f).padding(start = 10.dp), style = Type.small)
                     Text(if (state.settings.hidden) HIDDEN else money.format(amount), style = Type.small.copy(fontWeight = Type.strong.fontWeight))
                 }

@@ -1,5 +1,11 @@
 package app.hishab
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import kotlinx.coroutines.delay
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.setValue
@@ -91,8 +97,23 @@ internal fun HistoryScreen(state: HomeState, looking: Looking, onLook: (Looking)
     val money = state.book.money
     val found = remember(state.entries, looking) { state.entries.filter { looking.fits(it, state) } }
     val days = remember(found) { found.groupBy(state::day) }
-    Page("History", onClose = onClose) {
-        Box(Modifier.height(12.dp))
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val daily = state.summary.daily
+    var touched by remember(state.today) { mutableIntStateOf(daily.lastIndex) }
+    Page("History", onClose = onClose, top = {
+        val day = state.today.withDayOfMonth(touched + 1)
+        if (daily.any { it > 0 } && !looking.any) {
+            Text("${state.sayDay(day)}, ${if (state.settings.hidden) HIDDEN else money.format(daily[touched])}", Modifier.padding(start = Side, end = Side, top = 2.dp), colors.heroDim, style = Type.small)
+            // Touch a day to go there.
+            Bars(daily, touched, "What you spent each day", Modifier.padding(start = Side, end = Side, top = 10.dp).height(64.dp), slots = state.today.lengthOfMonth(), onTop = true) { d ->
+                touched = d
+                val to = state.today.withDayOfMonth(d + 1)
+                val at = days.keys.toList().let { all -> all.indexOfFirst { it <= to } }
+                if (at >= 0) scope.launch { list.animateScrollToItem(days.entries.take(at).sumOf { it.value.size + 1 }) }
+            }
+        }
+    }) {
         NameField(looking.text, if (roomy()) "Search: coffee, Sam, 250" else "Search", Modifier.padding(horizontal = Side), R.drawable.ic_search, 40) { onLook(looking.copy(text = it)) }
         Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()).padding(horizontal = Side), Arrangement.spacedBy(8.dp)) {
             looking.month?.let { m -> Chip("${m.format(DateTimeFormatter.ofPattern(if (m.year == state.today.year) "MMMM" else "MMMM yyyy"))}  ✕", on = true) { onLook(looking.copy(month = null)) } }
@@ -114,7 +135,7 @@ internal fun HistoryScreen(state: HomeState, looking: Looking, onLook: (Looking)
                 Modifier.padding(start = Side, top = 14.dp), colors.dim, style = Type.small,
             )
         }
-        LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = PaddingValues(bottom = 20.dp)) {
+        LazyColumn(Modifier.weight(1f).imePadding(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
             if (found.isEmpty()) item {
                 Text(if (looking.any) "Nothing like that" else "Everything you write down shows up here, day by day.", Modifier.padding(start = Side, end = Side, top = 26.dp, bottom = 10.dp), colors.dim)
                 // What it will look like, so that an empty page explains itself.
@@ -130,7 +151,7 @@ internal fun HistoryScreen(state: HomeState, looking: Looking, onLook: (Looking)
                 }
             }
             days.forEach { (day, entries) ->
-                stickyHeader(day.toString()) { DayHead(state.sayDay(day), entries.sumOf { it.spending }.takeIf { it > 0 }?.let { "${money.format(it)} spent" }) }
+                stickyHeader(day.toString()) { DayHead(state.sayDay(day), today = day == state.today, side = entries.sumOf { it.spending }.takeIf { it > 0 }?.let { "${money.format(it)} spent" }) }
                 items(entries, key = { it.id }) { e ->
                     if (actions == null) EntryRow(state, e, e == entries.last(), modifier = Modifier.animateItem()) { onPick(e) }
                     else Slide(
@@ -149,10 +170,12 @@ internal fun HistoryScreen(state: HomeState, looking: Looking, onLook: (Looking)
     }
 }
 
+/** The name of a day, and what it cost. */
 @Composable
-internal fun DayHead(day: String, side: String?) {
-    Row(Modifier.fillMaxWidth().padding(top = 18.dp).background(colors.ground).height(34.dp).padding(horizontal = Side), verticalAlignment = Alignment.CenterVertically) {
-        Text(day, Modifier.weight(1f), style = Type.strong)
-        if (side != null) Box { Text(side, color = colors.dim, style = Type.small) }
+internal fun DayHead(day: String, today: Boolean = false, side: String? = null) {
+    Row(Modifier.fillMaxWidth().background(colors.ground).padding(start = Side, end = Side, top = 16.dp, bottom = 6.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(5.dp, 18.dp).background(colors.touch, CircleShape))
+        Text(day, Modifier.weight(1f), style = Type.card)
+        if (side != null) Text(side, color = colors.dim, style = Type.small)
     }
 }

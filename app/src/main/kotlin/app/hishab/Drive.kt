@@ -73,17 +73,22 @@ object Google {
 }
 
 /** The few things asked of Google Drive. [base] is another address in the tests. */
-class Drive(private val token: String, private val base: String = "https://www.googleapis.com") {
+class Drive(private val token: String, private val base: String = "https://www.googleapis.com", /** The version for trying things out keeps its own backups, so made-up money never lands in the real app. */ private val test: Boolean = false) {
+    private val mine = if (test) "test" else "backup"
+    private val home = if (test) "test-folder" else "folder"
+
     /** One backup: a file of its own for each day. */
     data class Copy(val id: String, val name: String, val md5: String, val made: Long, val phone: String, val things: Int, val model: String)
 
     class Refused(val code: Int, message: String) : IOException(message)
 
     /** Newest first. Google only shows the files this app made. */
-    fun copies(): List<Copy> {
+    fun copies(): List<Copy> = copies(mine)
+
+    private fun copies(kind: String): List<Copy> {
         val out = mutableListOf<Copy>(); var page: String? = null
         do {
-            val all = JSONObject(call("GET", "/drive/v3/files?q=" + enc("trashed=false and appProperties has { key='capful' and value='backup' }") + "&orderBy=" + enc("createdTime desc") +
+            val all = JSONObject(call("GET", "/drive/v3/files?q=" + enc("trashed=false and appProperties has { key='capful' and value='$kind' }") + "&orderBy=" + enc("createdTime desc") +
                 "&pageSize=100&fields=" + enc("nextPageToken,files($FIELDS)") + (page?.let { "&pageToken=" + enc(it) } ?: "")))
             val files = all.optJSONArray("files")
             for (i in 0 until (files?.length() ?: 0)) out += copy(files!!.getJSONObject(i))
@@ -98,24 +103,39 @@ class Drive(private val token: String, private val base: String = "https://www.g
     }
 
     private fun folder(): String {
-        val q = enc("trashed=false and appProperties has { key='capful' and value='folder' }")
+        val q = enc("trashed=false and appProperties has { key='capful' and value='$home' }")
         JSONObject(call("GET", "/drive/v3/files?q=$q&fields=" + enc("files(id)"))).optJSONArray("files")?.let { if (it.length() > 0) return it.getJSONObject(0).getString("id") }
-        val body = JSONObject().put("name", "Capful").put("mimeType", "application/vnd.google-apps.folder").put("appProperties", JSONObject().put("capful", "folder"))
+        val body = JSONObject().put("name", if (test) "Capful test" else "Capful").put("mimeType", "application/vnd.google-apps.folder").put("appProperties", JSONObject().put("capful", home))
         return JSONObject(call("POST", "/drive/v3/files?fields=id", body.toString().toByteArray(), "application/json; charset=UTF-8")).getString("id")
     }
 
     /** Always a new file. What is there already is never written over. */
     fun put(name: String, text: ByteArray, made: Long, phone: String, things: Int, model: String): Copy {
         val about = JSONObject().put("name", name).put("mimeType", "application/json").put("parents", org.json.JSONArray().put(folder()))
-            .put("appProperties", JSONObject().put("capful", "backup").put("made", made.toString()).put("phone", phone).put("things", things.toString()).put("model", model.take(40)))
+            .put("appProperties", JSONObject().put("capful", mine).put("made", made.toString()).put("phone", phone).put("things", things.toString()).put("model", model.take(40)))
         val edge = "capful-" + UUID.randomUUID()
         val head = "--$edge\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$about\r\n--$edge\r\nContent-Type: application/json\r\n\r\n".toByteArray()
         return copy(JSONObject(call("POST", "/upload/drive/v3/files?uploadType=multipart&fields=" + enc(FIELDS), head + text + "\r\n--$edge--".toByteArray(), "multipart/related; boundary=$edge")))
     }
 
+    /** Whose Drive this is. Google's sign-in doesn't always say. */
+    fun owner(): String? = JSONObject(call("GET", "/drive/v3/about?fields=" + enc("user(emailAddress)"))).optJSONObject("user")?.optString("emailAddress")?.takeIf { "@" in it }
+
     fun read(id: String): ByteArray = bytes("GET", "/drive/v3/files/$id?alt=media")
 
     fun delete(id: String) { runCatching { bytes("DELETE", "/drive/v3/files/$id") } }
+
+    /**
+     * Every backup of this app, from every phone, for good. Only its own files: the folder stays, because somebody may have
+     * put something of their own in it, which this app can't see. Fails when anything is left.
+     */
+    fun wipe(): Int {
+        // Until 29 December 2026 the version for trying things out saved under the real one's name.
+        fun all() = copies(mine) + if (test) copies("backup").filter { it.made < APART } else emptyList()
+        val gone = all().onEach { c -> try { bytes("DELETE", "/drive/v3/files/${c.id}") } catch (e: Refused) { if (e.code != 404) throw e } }
+        if (all().isNotEmpty()) throw IOException("Some backups are still in Drive")
+        return gone.size
+    }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
     private fun call(method: String, path: String, body: ByteArray? = null, type: String? = null) = bytes(method, path, body, type).decodeToString().ifBlank { "{}" }
@@ -134,7 +154,7 @@ class Drive(private val token: String, private val base: String = "https://www.g
         }
     }
 
-    private companion object { const val FIELDS = "id,name,md5Checksum,createdTime,appProperties" }
+    private companion object { const val FIELDS = "id,name,md5Checksum,createdTime,appProperties"; const val APART = 1_798_502_400_000 }
 }
 
 /** Keeps the backup in the owner's own Drive in step with the phone, and never lets it get worse. */
@@ -214,10 +234,19 @@ class Safe(private val store: Store, private val drive: Drive, private val phone
     /** The owner said: what is on this phone counts. The other one stays in Drive for a week. */
     suspend fun keepMine(): Outcome { store.set(Settings.DRIVE_SEEN, (drive.copies().maxOfOrNull { it.made } ?: 0).toString()); return run() }
 
+    /** The owner said: nothing of this may stay in Drive. What is on the phone is not touched. */
+    fun wipe(): Int = drive.wipe()
+
     private fun day(at: Long) = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
 
     companion object {
         private const val KEPT = 7
+        /** Whether there is something here that Drive doesn't have yet, or that has to be decided first. */
+        suspend fun unsaved(store: Store): Boolean {
+            if (store.setting(Settings.DRIVE_ACCOUNT).isNullOrEmpty()) return false
+            return store.export()?.let { md5(it.toByteArray()) != store.setting(Settings.DRIVE_SUM) } ?: false
+        }
+
         fun md5(b: ByteArray) = MessageDigest.getInstance("MD5").digest(b).joinToString("") { "%02x".format(it) }
 
         /** This phone's own name. It is not part of any backup, so two phones never have the same one. */
@@ -225,7 +254,11 @@ class Safe(private val store: Store, private val drive: Drive, private val phone
 
         /** Signs in quietly and saves. [key] is there when the owner has just been on Google's screen. */
         suspend fun <T> with(context: Context, store: Store, key: Google.Key? = null, work: suspend (Safe) -> T): T {
-            suspend fun once(k: Google.Key): T = work(Safe(store, Drive(k.token), phone(context)))
+            suspend fun once(k: Google.Key): T {
+                // With more than one account on the phone it has to stay with the same one, and the owner wants to see which.
+                if (store.setting(Settings.DRIVE_ACCOUNT)?.contains("@") == false) runCatching { k.email ?: Drive(k.token).owner() }.getOrNull()?.let { store.set(Settings.DRIVE_ACCOUNT, it) }
+                return work(Safe(store, Drive(k.token, test = context.packageName.endsWith(".test")), phone(context)))
+            }
             val email = store.setting(Settings.DRIVE_ACCOUNT)?.takeIf { "@" in it }
             val k = key ?: Google.key(context, email)
             return try {

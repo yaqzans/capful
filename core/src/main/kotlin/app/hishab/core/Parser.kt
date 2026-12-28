@@ -1,5 +1,6 @@
 package app.hishab.core
 
+import kotlin.math.roundToLong
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.DayOfWeek
@@ -139,15 +140,206 @@ class Parser(
     fun parse(text: String, today: DayOfWeek): ParseResult =
         parse(text, LocalDate.of(2024, 1, 1).plusDays(today.value - 1L))
 
+    /** Whether a word means something already, so that no slip is looked for in it. */
+    private fun knows(w: String): Boolean = w in people || learned.containsKey(w) || w in words.categories || w.removeSuffix("s") in words.categories || Words.shop(w) != null || Words.world(w) != null ||
+        book.accounts.any { a -> a.name.lowercase().split(" ").any { it == w } } || Meaning.rank(w) < 16_000 || Meaning.rank(w.removeSuffix("s")) < 16_000 || w in Typos.REAL || w in FIRST_NAMES || w in ALSO_NAMES || w in EDGES
+
+    /** The same with its slips of the finger put right. */
+    internal fun mended(said: String): String = Typos.fix(said, ::knows)
+
+    /**
+     * What a piece of text means, remembered: while somebody types, and when a story is read in more than one way, the same
+     * pieces come by many times. A parser lives as long as nothing is written down, so nothing can get old in here.
+     */
     @Synchronized
-    fun parse(text: String, today: LocalDate = LocalDate.of(2024, 1, 1)): ParseResult {
+    fun parse(said: String, today: LocalDate = LocalDate.of(2024, 1, 1)): ParseResult {
+        val key = Triple(said, today, asks)
+        remembered[key]?.let { why = it.why; where = it.where; worked = it.worked; return it.result }
+        return parsed(said, today).also { remembered[key] = Known(it, why, where, worked) }
+    }
+
+    private class Known(val result: ParseResult, val why: String?, val where: Where?, val worked: Boolean)
+    private val remembered = object : LinkedHashMap<Triple<String, LocalDate, Boolean>, Known>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Triple<String, LocalDate, Boolean>, Known>?) = size > 400
+    }
+
+    private fun parsed(said: String, today: LocalDate): ParseResult {
+        val text = Typos.fix(said, ::knows)
         // "Lunch 9 with bKash", and there is no bKash yet: that is a place, not part of the lunch.
         val missing = NEW_PLACE.find(text)?.takeIf { onlyPlace(it.groupValues[1]) == null }
         if (missing != null) (parse(text.removeRange(missing.range).trim(), today) as? ParseResult.Ok)?.let { return it.copy(missing = PLACE_NAMES.getValue(missing.groupValues[1].lowercase().replace("-", ""))) }
-        val read = read(text, today)
+        val whole = read(text, today).let { first -> repaid(text, today, first) ?: secondOpinion(text, today, first) }
+        val read = withoutChatter(text, today, whole) ?: whole
         // A section that was renamed or thrown out is that for every rule, however it got there.
         if (read !is ParseResult.Ok || book.sections.isEmpty() && book.without.isEmpty()) return read
         return read.copy(entries = read.entries.map { if (it.category == null || it.category.own) it else it.copy(category = book.now(it.category)) })
+    }
+
+    /** "Woke up late so I took a cab for 13" with only the cab in it, when that says the same with less, or says something at last. */
+    private fun withoutChatter(text: String, today: LocalDate, whole: ParseResult): ParseResult? {
+        val ok = whole as? ParseResult.Ok
+        // A name of a few words is a name. Longer, it is half a story.
+        if (ok != null && ok.entries.none { e -> e.note.split(" ").size > 3 } || whole is ParseResult.Which || whole is ParseResult.Unclear && text.length < 60 || text.length > 400 || CORRECTED.containsMatchIn(text)) return null
+        val less = Chatter.without(text, book.accounts.map { it.name.lowercase() }) ?: return null
+        val (oldWhy, oldWhere, oldWorked) = Triple(why, where, worked)
+        val r = runCatching { read(less, today).let { first -> repaid(less, today, first) ?: secondOpinion(less, today, first) } }.getOrNull() as? ParseResult.Ok
+        fun words(all: List<Entry>) = all.sumOf { it.note.split(" ").count(String::isNotEmpty) }
+        val better = r != null && r.entries.none { it.kind == Kind.EXPENSE && (it.note.isBlank() || it.category == null) } && (ok == null || r.entries.map { it.amount }.sorted() == ok.entries.map { it.amount }.sorted() && words(r.entries) < words(ok.entries))
+        if (!better) { why = oldWhy; where = oldWhere; worked = oldWorked; return null }
+        // When it was may have been in what was left out.
+        return if (ok != null && r!!.daysAgo == 0) r.copy(daysAgo = ok.daysAgo) else if (ok == null) r!!.copy(daysAgo = r.daysAgo.takeIf { it > 0 } ?: dayOf(text, today) ?: 0) else r
+    }
+
+    /** "Office supplies 40, work will reimburse me" is no spending: work owes it. */
+    private fun repaid(text: String, today: LocalDate, first: ParseResult): ParseResult? {
+        val found = Repaid.find(text)?.takeIf { f -> figures(f.rest).any(Char::isDigit) } ?: return null
+        // The usual reading has it already: "kebab for me 8, for Sam 8, he'll pay me".
+        val lent = (first as? ParseResult.Ok)?.entries?.firstOrNull { it.kind == Kind.LEND }?.person
+        if (lent != null && (lent.equals(found.who, true) || found.who == null && everyone().any { it.equals(lent, true) } || found.they && ' ' !in lent && lent.lowercase() !in Repaid.NO_NAMES)) return null
+        val (oldWhy, oldWhere, oldWorked) = Triple(why, where, worked)
+        val who = found.who ?: if (found.they) Repaid.named(found.rest, everyone()) else null
+        val r = runCatching { read(if (who != null) Repaid.without(found.rest, who) else found.rest, today) }.getOrNull() as? ParseResult.Ok ?: return null
+        if (r.entries.isEmpty() || r.entries.any { it.kind != Kind.EXPENSE && it.kind != Kind.LEND || it.paidBack > 0 }) { why = oldWhy; where = oldWhere; worked = oldWorked; return null }
+        // Nobody was named. Who it is matters, or it can never be paid back.
+        if (who == null) return if (found.they) null else ParseResult.Who("Who pays you back?", "by")
+        // Written the way it already is in the list: "ammu" is Ammu.
+        val name = everyone().find { it.equals(who, true) } ?: who
+        return r.copy(entries = r.entries.flatMap { it.backFrom(name, found.half) })
+    }
+
+    /** Off only to measure what it is worth. */
+    internal var asks = System.getProperty("roles") != "off"
+
+    /**
+     * The rules have read it. If what was learned from thousands of sentences is sure that the numbers mean something else, the
+     * sentence is read once more the way it sees it, and that only counts when the rules then come to the same sums.
+     */
+    private fun secondOpinion(said: String, today: LocalDate, first: ParseResult): ParseResult {
+        // Shares and parts are worked out by the rules, and what isn't about money that moved stays that way.
+        // A phone number is no price, and it learned from numbers with a point before the cents.
+        // "€5 coffee" in an app that counts dollars has to stay unclear.
+        if (first is ParseResult.Unclear && (Regex("\\p{Sc}").findAll(said).any { it.value !in book.money.symbol } || OTHER_MONEY.containsMatchIn(said))) return first
+        if (!asks || said.length > 300 || WORKED_OUT.containsMatchIn(said) || book.money.decimal != '.' || Regex("\\d{9,}").containsMatchIn(said)) return first
+        // "Fuel 30 + chips 2" are two things that somebody wrote down as two.
+        if ((first as? ParseResult.Ok)?.entries?.size == 2 && Regex("\\d \\+ (?=\\p{L}+ \\d)").containsMatchIn(said)) return first
+        // "Twelve ninety nine" and "1.2k" are read by the same eyes as everywhere else.
+        val text = runCatching { figures(said) }.getOrNull() ?: return first
+        if ( text.none { it.isLetter() } || first is ParseResult.Which || first is ParseResult.Due || first is ParseResult.Who) return first
+        val numbers = Roles.learned?.of(text)?.takeIf { it.isNotEmpty() } ?: return first
+        // The 5 of a "ps5" is no number, and words that are still words here ("a new one") are left to the rules.
+        if (numbers.any { text[it.from].isLetter() || it.from > 0 && text[it.from - 1].isLetter() || it.to < text.length && text[it.to].isLetter() }) return first
+        // "One" is mostly no number at all, so it may be unsure about that.
+        val sure = numbers.filterNot { it.role == 'X' && it.value == 1.0 }.minOfOrNull { it.sure } ?: return first
+        // Sums the rules worked out themselves are rarely wrong.
+        if (sure < if (worked) (if ((first as? ParseResult.Ok)?.entries?.size == 1) 0.96 else 0.92) else 0.8) return first
+        val want = moneyIn(numbers) ?: return first
+        val had = moneyIn(first)
+        val sums = numbers.map { (it.value * book.money.one).roundToLong() }
+        // "120 dinner, Sam owes me 30": 90 and 30 make the 120 that was said, so that was worked out well.
+        if (had != null && had.size > 1 && had.any { it.first == 'L' } && had.sumOf { it.second } in sums) return first
+        // "Coffee, lunch 7": the coffee got its usual price, which nobody said and nobody has to.
+        if ((first as? ParseResult.Ok)?.entries?.any { it.amount !in sums && it.amount in usualPrices(it.note) } == true) return first
+        // "Cash in bkash 10" is moving money, however much it sounds like counting it.
+        if (had?.any { it.first == 'T' } == true && want.any { it.first == 'C' }) return first
+        if (want.isEmpty() || had == want) return first
+        val old = Triple(why, where, worked)
+        val day = (first as? ParseResult.Ok)?.daysAgo ?: 0
+        fun again(what: String) = runCatching { read(what, today) }.getOrNull()
+        fun right(r: ParseResult?) = r != null && moneyIn(r) == want
+        // The numbers put right, everything else as it was said.
+        again(asSeen(text, numbers)).let { r -> if (right(r)) return if (r is ParseResult.Ok) r.copy(daysAgo = maxOf(day, r.daysAgo), time = (first as? ParseResult.Ok)?.time ?: r.time) else r!! }
+        // "Twenty... no, thirty": the right one is there already, next to one that is too many.
+        if (first is ParseResult.Ok && had != null && want.size < had.size) {
+            val left = want.toMutableList()
+            val kept = first.entries.filter { e -> moneyIn(first.copy(entries = listOf(e)))?.singleOrNull()?.let(left::remove) == true }
+            // What is dropped has to be a number that was said. "Coffee, lunch 7" has a coffee at its usual price.
+            if (left.isEmpty() && first.entries.filter { it !in kept }.all { it.amount in sums }) return first.copy(entries = kept)
+        }
+        // "Salary 1800 came in, moved 400 to savings" is two things, each clear by itself.
+        val money = numbers.filter { it.role in "EITLRBPD" }
+        if (money.size in 2..6 && money.size == want.size) {
+            val cuts = money.zipWithNext().map { (a, b) -> EXTRA.findAll(text.substring(a.to, b.from)).lastOrNull()?.let { a.to + it.range.first to a.to + it.range.last + 1 } }
+            if (cuts.none { it == null }) {
+                val parts = (listOf(0) + cuts.map { it!!.second }).zip(cuts.map { it!!.first } + text.length).map { (a, b) -> again(asSeen(text.substring(a, b), Roles.learned!!.of(text.substring(a, b)).let { own -> own.mapNotNull { o -> numbers.find { it.from == o.from + a }?.let { Roles.Number(o.from, o.to, o.value, it.role, it.sure) } } })) as? ParseResult.Ok }
+                if (parts.none { it == null }) first.let { f -> ParseResult.Ok(parts.flatMap { it!!.entries }, maxOf(day, parts.maxOf { it!!.daysAgo }), null, null, null, (f as? ParseResult.Ok)?.time) }.let { if (right(it)) return it }
+            }
+        }
+        // "Just counted the wallet: 17"
+        if (sure >= 0.9 && want.size == 1 && want[0].first == 'C') runCatching { tokenize(readable(tidy(text))).mapNotNull { it.account }.distinct().singleOrNull() }.getOrNull()?.let { return ParseResult.Count(listOf(it to want[0].second)) }
+        // "Fish, onions, rice... 26 altogether", "jeans were 50 but with the discount I paid 35": one sum for all of it.
+        if (sure >= 0.9 && want.size == 1 && want[0].first in "EI" && !UNSAID.containsMatchIn(text) && (had == null || had.all { it.first in "EI" })) {
+            val x = money.singleOrNull()
+            if (x != null) {
+                val words = (text.substring(0, x.from) + " " + text.substring(x.to)).let { t -> Regex("\\d+(?:[.,]\\d+)*").replace(t, " ") }.replace(Regex("[^\\p{L}' ]+"), " ").replace(MEANWHILE, " ").replace(Regex(" {2,}"), " ").trim()
+                again((if (want[0].first == 'E') "spent " else "got ") + book.money.toTyped(want[0].second) + (if (want[0].first == 'E') " on " else " from ") + words).let { r -> if (right(r)) return (r as ParseResult.Ok).copy(daysAgo = maxOf(day, r.daysAgo)) }
+            }
+        }
+        why = old.first; where = old.second; worked = old.third
+        // The sums are right, only the way they went is not.
+        if (first is ParseResult.Ok && sure >= 0.95 && !UNSAID.containsMatchIn(text) && had?.map { it.second } == want.map { it.second }) {
+            val other = first.entries.sortedBy { it.amount }.zip(want).map { (e, w) ->
+                if (e.kind == Kind.EXPENSE && w.first == 'I' && e.category?.base != Category.BILLS && !HE_PAID.containsMatchIn(text)) e.copy(kind = Kind.INCOME, category = null) else if (e.kind == Kind.INCOME && w.first == 'E') e.copy(kind = Kind.EXPENSE, category = categoryFor(e.note)) else e
+            }
+            val turned = first.copy(entries = first.entries.map { e -> other.first { it.amount == e.amount } })
+            if (moneyIn(turned) == want) return turned
+        }
+        return first
+    }
+
+    /** Which way each sum went, by size. Null when the numbers don't fit together. */
+    private fun moneyIn(numbers: List<Roles.Number>): List<Pair<Char, Long>>? {
+        fun minor(v: Double) = (v * book.money.one).roundToLong()
+        val out = mutableListOf<Pair<Char, Long>>(); var times: Double? = null; var one: Pair<Char, Double>? = null; var top = 0L
+        for (x in numbers) when (x.role) {
+            'X' -> Unit
+            'N' -> if (one != null) { out += one!!.first to minor(one!!.second * x.value); one = null } else if (times == null) times = x.value else return null
+            'e', 'i' -> { val k = x.role.uppercaseChar(); val n = times; if (n != null) { out += k to minor(n * x.value); times = null } else if (one == null) one = k to x.value else return null }
+            '+', '-' -> { val m = minor(x.value) * if (x.role == '+') 1 else -1; if (out.isEmpty()) top += m else out[out.lastIndex] = out.last().let { it.first to it.second + m } }
+            else -> { out += x.role to minor(x.value) + top; top = 0 }
+        }
+        return if (times != null || one != null || top != 0L || out.any { it.second <= 0 }) null else out.sortedBy { it.second }
+    }
+
+    private fun moneyIn(r: ParseResult): List<Pair<Char, Long>>? = when (r) {
+        is ParseResult.Ok -> r.entries.map { e ->
+            when (e.kind) {
+                Kind.EXPENSE -> 'E'; Kind.INCOME -> 'I'; Kind.TRANSFER -> 'T'; Kind.LEND, Kind.OLD_LOAN -> 'L'; Kind.REPAY -> 'R'
+                Kind.BORROW -> 'B'; Kind.PAY_BACK -> 'P'; Kind.OLD_DEBT -> 'D'; else -> '?'
+            } to e.amount
+        }.let { all ->
+            // Spent with somebody else's money is owed.
+            if (all.size == 2 && all[0].first == 'B' && all[1].first == 'E' && all[0].second == all[1].second) listOf('D' to all[0].second) else all.sortedBy { it.second }
+        }
+        is ParseResult.Count -> r.places.map { 'C' to it.second }.sortedBy { it.second }
+        else -> null
+    }
+
+    /** The sentence with its sums worked out, and without the numbers that are no money. */
+    private fun asSeen(text: String, numbers: List<Roles.Number>): String {
+        val new = HashMap<Roles.Number, Double?>(); val gone = mutableListOf<IntRange>()
+        for (x in numbers) if (x.role == 'X' || x.role == 'N') new[x] = null
+        numbers.forEachIndexed { i, x ->
+            if (x.role == 'e' || x.role == 'i') (numbers.take(i).lastOrNull { it.role == 'N' } ?: numbers.drop(i).firstOrNull { it.role == 'N' })?.let { new[x] = it.value * x.value }
+            if (x.role == '+' || x.role == '-') {
+                val to = numbers.take(i).lastOrNull { it.role !in "X+-N" } ?: numbers.drop(i).firstOrNull { it.role !in "X+-N" } ?: return@forEachIndexed
+                new[to] = (new[to] ?: to.value) + if (x.role == '+') x.value else -x.value
+                // What was said about the extra goes with it: "and we left 5 for the waiter".
+                if (numbers.indexOf(to) < i) {
+                    val from = EXTRA.findAll(text.substring(to.to, x.from)).lastOrNull()?.let { to.to + it.range.first } ?: x.from
+                    val end = Regex("[,.;]| and (?=.*\\d)", RegexOption.IGNORE_CASE).find(text, x.to)?.range?.first ?: text.length
+                    gone += from until end
+                } else new[x] = null
+            }
+        }
+        val out = StringBuilder(); var at = 0
+        for (x in numbers) {
+            if (x.from < at) continue
+            gone.firstOrNull { it.first >= at && it.first <= x.from && x.from in it }?.let { out.append(text, at, it.first); at = it.last + 1 }
+            if (x.from < at) continue
+            out.append(text, at, x.from); at = x.to
+            if (x in new) new[x]?.let { out.append(book.money.toTyped((it * book.money.one).roundToLong())) }
+        }
+        return out.append(text, at, text.length).toString().replace(Regex("\\s+([,.])"), "$1").replace(Regex(" {2,}"), " ").trim(' ', ',')
     }
 
     private fun read(text: String, today: LocalDate): ParseResult = try {
@@ -1286,12 +1478,12 @@ class Parser(
             target != null && placed.size >= 2 && single.has(MOVING) -> (source?.takeIf { it != target } ?: placed.first { it != target }) to target
             target != null && target != cash && single.has(MOVING) && nothingElse(MOVING, HALF_MOVING) -> {
                 val filling = single.has(FILLING) && book.accounts.find { it.id == target }?.type == AccountType.WALLET
-                (if (filling) bank?.takeIf { it != target } ?: cash else cash.takeIf { it != target }) to target
+                (if (filling || target == book.first(AccountType.SAVINGS)?.id) bank?.takeIf { it != target } ?: cash else cash.takeIf { it != target }) to target
             }
             target != null && target != cash && single.tokens.first().amount != null && nothingElse(MOVING) && single.has(TO_ONLY) -> cash to target
             single.has(MOVING) && placed.size >= 2 -> placed[0] to placed[1]
             single.has(DEPOSITING) -> cash to (named ?: bank)
-            single.has(SAVED) && placed.none { it != book.first(AccountType.SAVINGS)?.id } && nothingElse(SAVED) -> book.usual to book.first(AccountType.SAVINGS)?.id
+            single.has(SAVED) && placed.none { it != book.first(AccountType.SAVINGS)?.id } && nothingElse(SAVED) -> (book.first(AccountType.BANK)?.id ?: book.usual) to book.first(AccountType.SAVINGS)?.id
             else -> return null
         }
         if (from == null || to == null || from == to) return null
@@ -1531,6 +1723,9 @@ class Parser(
     private fun builtIn(word: String) = certain(word) ?: Words.shop(word) ?: words.nearly(word)?.let(words.categories::get)
 
     /** Known people, to offer as answers. */
+    /** All the people that are known. */
+    internal fun everyone(): List<String> = people.values.filter { it != FRIENDS }
+
     fun names(): List<String> = people.values.filter { it != FRIENDS }.take(5)
 
     /** What a merchant or note is for, as far as the app knows. */
@@ -1650,6 +1845,20 @@ class Parser(
         private val NO_PRICE = Regex("[ ,]+(?:but |and )?(?:i )?(?:totally )?(?:have )?(?:no idea|do(?:n't| not) (?:remember|know)|forgot|not sure|didn't (?:check|see|ask)).*$", I)
         private val SPOTTED = Regex("\\bspotted (?=(?:me|us|\\p{L}+)(?: \\p{L}+)? ?\\p{Sc}?\\d)", I)
         /** Things that cost hundreds, so "eight fifty" is 850. */
+/** "At the video... sorry, at the library" takes something back, and that is no small talk. */
+private val CORRECTED = Regex("\\b(?:sorry|wait|i mean|no,|scratch that|correction)\\b|\\bno,", RegexOption.IGNORE_CASE)
+private val OTHER_MONEY = Regex("\\d ?(?:taka|tk|rupees?|euros?|pounds?|yen|pesos?|naira|rand|dirhams?|riyals?|yuan|won|baht|ringgit|lira|cedis?|shillings?)\\b", RegexOption.IGNORE_CASE)
+private val WORKED_OUT = Regex("\\b(?:half|third|quarter|double|twice|percent|on credit|should i|can i|could i|how much|minus|less|cents?|pence|paisa|thousand|couple|hundred)\\b|%|\\b(?:dollars?|bucks?|euros?|pounds?) (?:and )?(?:\\d|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)", RegexOption.IGNORE_CASE)
+
+        /** "Rent paid 850" went out. "Paid me" and "got paid" came in. */
+        private val HE_PAID = Regex("(?<!got |get |gets |was |been )\\bpaid\\b(?! me\\b| us\\b)", RegexOption.IGNORE_CASE)
+
+        /** A tip can be given or earned, and moving money is neither spent nor earned. */
+        private val UNSAID = Regex("\\b(?:tips?|transferred|transfer|moved|sent|send|sending)\\b", RegexOption.IGNORE_CASE)
+
+        /** Words that only lead from one price to the other. */
+        private val MEANWHILE = Regex("\\b(?:was|were|had|but|instead|altogether|in total|all in all|total|marked|gonna|going to|i|it|got it|paid|for|with the discount|discount|down to|ended up|costing|cost|asked|asking|settled|on|at)\\b", RegexOption.IGNORE_CASE)
+        private val EXTRA = Regex(",| and | plus | \\+ |\\. | then | with ", RegexOption.IGNORE_CASE)
         private val LARGE = Regex("\\b(?:rent|salary|wages|paycheck|bonus|mortgage|laptop|computer|iphone|flight|flights|tuition|semester|furniture|sofa|fridge|loan|deposit)\\b", I)
         private val SMALL = Regex("\\b(?:bus|fare|coffee|tea|water|snacks?|soda|coke|bread|milk|gum|candy|chips|crisps|eggs?|bananas?|parking|toll|stamps?|newspaper|juice|cookie|donut|bun|photocop\\w+|print\\w*)\\b", I)
 
@@ -1925,4 +2134,10 @@ class Parser(
         fun keyOf(note: String): String =
             note.lowercase().split(Regex("\\s+")).filter { w -> w.any { it.isLetter() } }.joinToString(" ")
     }
+}
+
+/** This purchase, owed by [who]. With [half] the other half was one's own. */
+internal fun Entry.backFrom(who: String, half: Boolean = false): List<Entry> {
+    val theirs = copy(kind = Kind.LEND, person = who, paidBack = 0, paidBackAccount = null)
+    return if (!half || kind != Kind.EXPENSE) listOf(theirs) else listOf(copy(amount = amount - amount / 2), theirs.copy(amount = amount / 2))
 }

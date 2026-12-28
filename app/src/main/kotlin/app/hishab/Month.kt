@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -127,13 +128,13 @@ internal fun MonthTop(state: HomeState, graph: Boolean, onHide: () -> Unit, onSe
             Text(under(state, day, if (back > 0) -1 else at - now), Modifier.padding(top = 3.dp), colors.heroDim, style = Type.small, maxLines = 1, autoSize = TextAutoSize.StepBased(10.sp, Type.small.fontSize, 0.5.sp), overflow = TextOverflow.Ellipsis)
         }
         if (graph && days.size > 1) {
-            Graph(state, days, now, at, { held = it }) { from = it - now }
+            MonthGraph(state, days, now, at, { held = it }) { from = it - now }
             Strip(state, day)
         } else Box(Modifier.height(20.dp))
     }
 }
 
-private fun under(state: HomeState, day: Ahead.Day, from: Int): String {
+internal fun under(state: HomeState, day: Ahead.Day, from: Int): String {
     if (state.settings.hidden) return " "
     val money = state.book.money
     return when {
@@ -147,7 +148,7 @@ private fun under(state: HomeState, day: Ahead.Day, from: Int): String {
 }
 
 @Composable
-private fun Graph(state: HomeState, days: List<Ahead.Day>, now: Int, at: Int, onHold: (Boolean) -> Unit, onPick: (Int) -> Unit) {
+internal fun MonthGraph(state: HomeState, days: List<Ahead.Day>, now: Int, at: Int, onHold: (Boolean) -> Unit, onPick: (Int) -> Unit) {
     val feel = LocalFeel.current
     val c = colors
     // A new owner has little to look back on, so there is only a week of room for it instead of a big empty space.
@@ -173,18 +174,23 @@ private fun Graph(state: HomeState, days: List<Ahead.Day>, now: Int, at: Int, on
     ) {
         // Everything that stays the same while dragging is drawn once and kept. Only the handle moves.
         Lines(days, now, empty)
+        // The first days there is hardly a line yet. It says what is going to be here instead of leaving a hole.
+        if (now < 2 && at == now) Text("Your line starts here and grows with every day.", Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = Side).width(176.dp), colors.heroDim, style = Type.small, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         Canvas(Modifier.fillMaxSize()) {
             val here = plan.x(at, size.width)
             val up = plan.y(at, this)
             val wide = 3.dp.toPx()
+            val light = c.edge
             plan.bar(this, at, c.touch)
             drawRect(c.touch, Offset(here - wide / 2, 4.dp.toPx()), Size(wide, size.height - 4.dp.toPx()))
-            // The money line and the handle meet in a ring of the line's own colour.
-            drawCircle(c.heroLine, 8.dp.toPx(), Offset(here, up))
+            // The money line and the handle meet in a ring.
+            drawCircle(light, 7.dp.toPx(), Offset(here, up))
             drawCircle(c.touch, 5.5.dp.toPx(), Offset(here, up))
             val knob = Size(30.dp.toPx(), 46.dp.toPx())
             val corner = Offset((here - knob.width / 2).coerceIn(3.dp.toPx(), size.width - knob.width - 3.dp.toPx()), size.height - 78.dp.toPx())
             val round = CornerRadius(14.dp.toPx())
+            val edge = 1.5.dp.toPx()
+            drawRoundRect(light, corner - Offset(edge, edge), Size(knob.width + 2 * edge, knob.height + 2 * edge), CornerRadius(14.dp.toPx() + edge))
             drawRoundRect(c.touch, corner, knob, round)
             for (side in listOf(-3, 3)) drawRoundRect(c.onTouch, Offset(corner.x + knob.width / 2 + side.dp.toPx() - 1.dp.toPx(), corner.y + 15.dp.toPx()), Size(2.dp.toPx(), 16.dp.toPx()), CornerRadius(1.dp.toPx()))
         }
@@ -239,7 +245,7 @@ private fun Lines(days: List<Ahead.Day>, now: Int, empty: Int) {
 
 /** What happened on that day, or what is going to. */
 @Composable
-private fun Strip(state: HomeState, day: Ahead.Day) {
+internal fun Strip(state: HomeState, day: Ahead.Day) {
     val money = state.book.money
     val hidden = state.settings.hidden
     val byDay = remember(state.entries) { state.entries.groupBy(state::day) }
@@ -251,7 +257,7 @@ private fun Strip(state: HomeState, day: Ahead.Day) {
     // How many letters fit beside each other here.
     val line = LocalConfiguration.current.let { (it.screenWidthDp - 44) / (7.4f * it.fontScale) }.toInt() - 11
     Row(Modifier.fillMaxWidth().background(colors.heroDeep).heightIn(min = 48.dp).padding(horizontal = Side), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        if (things.isEmpty()) Text(if (day.date > state.today) "No bills that day" else if (day.date == state.today) "Nothing written down today" else "Nothing that day", color = colors.heroDim, style = Type.small)
+        if (things.isEmpty()) Text(if (day.date > state.today) "No bills that day" else if (day.date == state.today) "Nothing written down today" else "Nothing that day", color = colors.onHero, style = Type.small)
         else Text(
             buildAnnotatedString {
                 // As many as fit on one line, and at least one.
@@ -279,19 +285,36 @@ internal fun Glance(state: HomeState) {
     // Touch a figure to see where it comes from. Nobody trusts a number that can't explain itself.
     var open by rememberSaveable { mutableIntStateOf(-1) }
     Column(Modifier.animateContentSize(tween(200, easing = Settle)).padding(horizontal = Side).lineBelow(line)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp), Arrangement.spacedBy(7.dp)) {
+            // Each in a colour of its own, like the places on the Money page. Never the strong one: that is for what the finger holds.
+            @Composable fun tile(n: Int) = colors.calm[n % colors.calm.size]
             @Composable fun figure(n: Int, label: String, amount: String, more: String, modifier: Modifier) = Column(
-                modifier.semantics(mergeDescendants = true) { selected = open == n }.tap(label = "How it is worked out", give = 0.02f) { open = if (open == n) -1 else n }.background(if (open == n) colors.soft else colors.ground, ControlShape).heightIn(min = 48.dp).padding(8.dp, 6.dp),
+                modifier.semantics(mergeDescendants = true) { selected = open == n }.tap(label = "How it is worked out", give = 0.02f) { open = if (open == n) -1 else n }.background(tile(n).first, BlockShape).heightIn(min = 48.dp).padding(13.dp, 11.dp),
             ) {
-                Text(label, color = colors.dim, style = Type.small, maxLines = 1)
+                val ink = tile(n).second
+                Text(label, color = ink, style = Type.small, maxLines = 1)
                 // A long number gets a little smaller instead of losing its end.
                 val letters = LocalDensity.current.fontScale
-                BoxWithConstraints(Modifier.height(with(LocalDensity.current) { Type.glance.lineHeight.toDp() }), Alignment.CenterStart) { Text(amount, style = Type.glance.let { g -> g.copy(fontSize = minOf(g.fontSize.value, maxWidth.value / (amount.length * 0.56f * letters)).coerceAtLeast(13f).sp) }, maxLines = 1) }
-                Text(more, color = colors.dim, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BoxWithConstraints(Modifier.height(with(LocalDensity.current) { Type.glance.lineHeight.toDp() }), Alignment.CenterStart) { Text(amount, color = ink, style = Type.glance.let { g -> g.copy(fontSize = minOf(g.fontSize.value, maxWidth.value / (amount.length * 0.56f * letters)).coerceAtLeast(13f).sp) }, maxLines = 1) }
+                Text(more, color = ink, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            figure(0, "Safe to spend", f(rolling(a.aDay, money.one)), if (a.payday != null) "a day to payday" else "a day, this month", Modifier.offset(x = (-8).dp).weight(1.3f))
-            a.lowest?.let { figure(1, "By $target", f(rolling(it.total / money.one * money.one, money.one)), "left, about", Modifier.offset(x = (-8).dp).weight(1.15f)) }
-            figure(2, "Today", f(rolling(state.summary.todaySpending, 1)), "spent", Modifier.weight(0.8f))
+            val safe = f(rolling(a.aDay, money.one)); val perDay = if (a.payday != null) "a day to payday" else "a day, this month"
+            val low = a.lowest?.let { f(rolling(it.total / money.one * money.one, money.one)) }; val spent = f(rolling(state.summary.todaySpending, if (state.summary.todaySpending % money.one == 0L) money.one else 1))
+            if (roomy()) {
+                figure(0, "Safe to spend", safe, perDay, Modifier.weight(1.3f))
+                low?.let { figure(1, "By $target", it, "left, about", Modifier.weight(1.12f)) }
+                figure(2, "Today", spent, "spent", Modifier.weight(0.86f))
+            } else Column {
+                // Big letters on a small phone: one under the other, so that every word is there.
+                @Composable fun line(n: Int, label: String, amount: String, more: String) = Row(
+                    Modifier.offset(x = (-8).dp).fillMaxWidth().semantics(mergeDescendants = true) { selected = open == n }.tap(label = "How it is worked out", give = 0.02f) { open = if (open == n) -1 else n }.background(if (open == n) colors.soft else colors.ground, ControlShape).heightIn(min = 48.dp).padding(8.dp, 6.dp),
+                    Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) { Text(label, color = colors.text, style = Type.small); Text(more, color = colors.dim, style = Type.small) }
+                    Text(amount, style = Type.glance, maxLines = 1)
+                }
+                line(0, "Safe to spend", safe, perDay); low?.let { line(1, "By $target", it, "left, about") }; line(2, "Today", spent, "spent")
+            }
         }
         if (open >= 0) Column(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(5.dp)) {
             @Composable fun sum(what: String, amount: String, end: Boolean = false) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.SpaceBetween) {

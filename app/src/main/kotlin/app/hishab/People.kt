@@ -1,5 +1,6 @@
 package app.hishab
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.geometry.Size
@@ -62,18 +63,19 @@ internal enum class Deal(val title: (String) -> String, val button: String, val 
 internal fun LazyListScope.people(state: HomeState, open: (Over) -> Unit) {
     val s = state.summary
     val busy = (s.owed + s.owes).map { it.first.lowercase() }.toSet()
-    val others = state.entries.filter { it.person != null && it.person != Parser.FRIENDS && it.heldChange == 0L }.distinctBy { it.person!!.lowercase() }.map { it.person!! }.filter { it.lowercase() !in busy }
+    val others = state.entries.filter { it.person != null && it.person != Parser.FRIENDS && it.heldChange == 0L }.map { it.person!! }.plus(state.settings.added).distinctBy { it.lowercase() }.filter { it.lowercase() !in busy }
     item("give") {
         Section("Between you and people") {
             if (busy.isEmpty() && others.isEmpty()) Text("Lent someone money, or owe some? It stays here until it's paid back, bit by bit if you like.", Modifier.padding(start = Side, end = Side, bottom = 10.dp), colors.dim, style = Type.small)
             Row(Modifier.padding(horizontal = Side), Arrangement.spacedBy(8.dp)) {
-                listOf("Give" to null, "Lend" to Deal.LEND, "Borrow" to Deal.BORROW).forEach { (label, how) -> BigButton(label, Modifier.weight(1f), quiet = true) { open(Over.Give(null, how)) } }
+                listOf("Give" to null, "Lend" to Deal.LEND, "Borrow" to Deal.BORROW).forEachIndexed { i, (label, how) -> BigButton(label, Modifier.weight(1f), paint = colors.calm[i % colors.calm.size]) { open(Over.Give(null, how)) } }
             }
         }
     }
+    if (others.isEmpty()) item("add") { TextLink("Add someone", Modifier.padding(start = 8.dp, top = 4.dp)) { open(Over.NewPerson) } }
     item("owed") { Owed(state, open) }
     if (others.isNotEmpty()) item("others") {
-        Section("All settled") { others.forEach { who -> Item({ Initial(who) }, who, last(state, who), last = who == others.last(), arrow = true, onClick = { open(Over.Person(who)) }) } }
+        Section("All settled", action = "Add someone" to { open(Over.NewPerson) }) { others.forEach { who -> Item({ Initial(who) }, who, last(state, who), last = who == others.last(), arrow = true, onClick = { open(Over.Person(who)) }) } }
     }
 }
 
@@ -121,6 +123,7 @@ internal fun PersonScreen(state: HomeState, who: String, actions: Actions, open:
                             Text(if (back == 0L) "Nothing back yet" else "${money.format(back)} of ${money.format(whole)} is back", Modifier.padding(top = 6.dp), colors.dim, style = Type.small)
                         }
                     }
+                    if (history.isEmpty()) TextLink("Remove $who", Modifier.offset(x = (-12).dp), colors.bad) { actions.set(Settings.PEOPLE, state.settings.added.filterNot { it.equals(who, true) }.joinToString("\n")); onClose() }
                     Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(8.dp)) {
                         when {
                             theirs > 0 -> {
@@ -151,7 +154,7 @@ internal fun PersonScreen(state: HomeState, who: String, actions: Actions, open:
                     }
                 }
                 if (sure) Notice(R.drawable.ic_ask, "Stop waiting for ${money.format(theirs)}?", detail = "What you lent since you started counts as spent then.") {
-                    Row(Modifier.padding(start = 34.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) {
+                    Chips(Modifier.padding(start = 34.dp, top = 10.dp)) {
                         Small("Yes, let it go", true) { actions.giveUp(who); sure = false }
                         Small("Keep waiting") { sure = false }
                     }
@@ -263,12 +266,12 @@ internal fun PotScreen(state: HomeState, pot: Account, actions: Actions, onClose
         return
     }
     // Only an empty pot can go, so nobody's money disappears by accident.
-    Page(pot.name, if (left < 0) "You've paid out more than came in" else "Left to hand out. Never counted as yours.", onClose, { if (left == 0L) IconButton(R.drawable.ic_trash, "Remove", color = colors.bad) { removing = true } }) {
+    Page(pot.name, if (left < 0) "You've paid out more than came in" else "Left to hand out. Never counted as yours.", onClose, { if (left == 0L) IconButton(R.drawable.ic_trash, "Remove", color = colors.onHero) { removing = true } }) {
         val total = rolling(left, money.one)
         if (state.settings.hidden) Text(HIDDEN, Modifier.padding(start = Side, top = 14.dp), style = Type.number)
         else Amount((if (total < 0) "−" else "") + money.plain(total), money, Modifier.padding(start = Side, top = 14.dp))
         if (removing) Notice(R.drawable.ic_trash, "Remove ${pot.name} and its list?", detail = "You can't get it back.") {
-            Row(Modifier.padding(start = 34.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) {
+            Chips(Modifier.padding(start = 34.dp, top = 10.dp)) {
                 Small("Keep it", true) { removing = false }
                 Small("Remove") { actions.removePot(pot.id); onClose() }
             }

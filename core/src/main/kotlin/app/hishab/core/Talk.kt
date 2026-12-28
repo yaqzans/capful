@@ -127,6 +127,7 @@ class Talk(
         if (last.isNotEmpty()) {
             if (BACK.matches(low)) return Heard.Back
             if (UNDO.matches(low)) return Heard.Undo
+            aside(low)?.let { return it }
             quick(line, low)?.let { return it }
             together(line, low)?.let { return it }
             change(line, low)?.let { return it }
@@ -163,10 +164,63 @@ class Talk(
             .replace(Regex("\\bpaid (?!me)(?:it )?(?:back )?(?=\\d)", RegexOption.IGNORE_CASE)) { if (last.any { e -> e.kind == Kind.LEND } && line.contains(Regex("\\b(?:he|she|they)\\b", RegexOption.IGNORE_CASE))) "paid me back " else it.value }
     }
 
+    /** What people add about the last thing in a sentence of its own. */
+    private fun aside(low: String): Heard? {
+        val e = last.last(); val said = low.trimEnd('.', '!', ' ')
+        if (FELL_THROUGH.containsMatchIn(said) && said.none(Char::isDigit)) return Heard.Undo
+        // "Noodles 7", "drink 2", "both from my wallet": the two last ones, or all of this conversation.
+        ALL_OF_THEM.matchEntire(said)?.let { m ->
+            val place = parser.onlyPlace(m.groupValues[2]) ?: parser.placeIn(m.groupValues[2]) ?: return@let
+            val some = if (last.size > 1) last else if (m.groupValues[1] == "both") recent.takeLast(1) + last else if (recent.isEmpty()) return@let else recent + last
+            if (some.size > 1 && some.all { it.kind != Kind.TRANSFER }) return Heard.Change(some, some.map { it.copy(account = place, picked = true) })
+        }
+        // "Forget the snacks, my friend bought them"
+        FORGET.matchEntire(said)?.let { m -> val what = m.groupValues[1].trimEnd('s'); (recent + last).lastOrNull { what in it.note.lowercase() }?.let { return Heard.Change(listOf(it), emptyList()) } }
+        if (last.size > 1) return null
+        // "Coffee 4", "make that two coffees, 8 altogether"
+        MADE_TO.matchEntire(said)?.let { m -> parser.amountIn(m.groupValues[1])?.first?.let { return Heard.Change(last, listOf(e.copy(amount = it))) } }
+        // "I owe the tailor 40", "paid him 15 of it", and "no wait, she owes me"
+        if ((e.kind == Kind.OLD_DEBT || e.kind == Kind.BORROW) && e.person != null) {
+            PAID_SOME.matchEntire(said)?.let { m -> parser.amountIn(m.groupValues[1])?.first?.let { return Heard.Save(ParseResult.Ok(listOf(Entry(Kind.PAY_BACK, it, parser.placeIn(said) ?: book.cash, person = e.person)))) } }
+            if (OWES_ME_THEN.matches(said)) return Heard.Change(last, listOf(e.copy(kind = Kind.LEND)))
+        }
+        // "Got 40 from mom", "nah it was a present": it is one already.
+        if (e.kind == Kind.INCOME && said.none(Char::isDigit) && WAS_GIFT.matches(said)) return Heard.Change(last, last)
+        // "Leo owes me 45 of that"
+        OWES_OF_IT.matchEntire(said)?.let { m ->
+            val his = parser.amountIn(m.groupValues[2])?.first ?: return@let
+            val who = parser.everyone().find { it.equals(m.groupValues[1], true) } ?: m.groupValues[1].replaceFirstChar(Char::uppercase)
+            if (e.kind == Kind.EXPENSE && his in 1 until e.amount) return Heard.Change(last, listOf(e.copy(amount = e.amount - his), e.copy(id = 0, kind = Kind.LEND, amount = his, person = who)))
+        }
+        // "Returned it, got the 45 back"
+        if (e.kind == Kind.EXPENSE && TOOK_BACK.containsMatchIn(said)) {
+            val sum = Regex("\\d[\\d.,]*").find(said)?.value?.let { parser.amountIn(it.trimEnd('.', ','))?.first } ?: e.amount
+            if (sum <= e.amount) return Heard.Save(ParseResult.Ok(listOf(Entry(Kind.INCOME, sum, parser.placeIn(said) ?: e.account, note = "refund ${e.note}".trim()))))
+        }
+        // "Card." is the bank, unless there is a card of its own.
+        if (BY_CARD.matches(said)) (book.accounts.find { it.name.contains("card", true) } ?: book.first(AccountType.BANK))?.let { return Heard.Change(last, listOf(e.copy(account = it.id, picked = true))) }
+        // "He handed it to me in cash"
+        if (IN_CASH.matches(said)) return Heard.Change(last, listOf(e.copy(account = book.cash, picked = true)))
+        // "Paid it 3 days ago from the bank", "that's monthly, came out of my bank on sunday": where and when at once.
+        if (ABOUT_IT.containsMatchIn(said) && !Telling.priced(said.replace(AGO, " "))) {
+            val place = parser.placeIn(said); val day = parser.dayOf(said, today)
+            if (place != null && day != null && day > 0 && e.kind != Kind.TRANSFER) return Heard.Change(last, listOf(e.copy(account = place, picked = true)), daysAgo = day)
+        }
+        return null
+    }
+
     /** Short things people say about what was just written down: "same again", "two of those", "remove the bread", "make it 50". */
     private fun quick(line: String, low: String): Heard? {
         val e = last.last()
         val said = parser.figures(low.replace(LINKS, "").trim())
+        // "Gave Rafi 500", "it was a gift"
+        if (last.size == 1 && (e.kind == Kind.LEND || e.kind == Kind.EXPENSE && (e.person != null || Regex("\\b(?:gave|sent|give|send)\\b").containsMatchIn(before.lowercase()))) && said.none(Char::isDigit) && KEEPS_IT.containsMatchIn(said) && !Regex("\\bnot a (?:gift|present)\\b").containsMatchIn(said))
+            return Heard.Change(last, listOf(e.copy(kind = Kind.EXPENSE, category = book.now(Category.GIVING))))
+        // "Office chair 120", "work will reimburse me"
+        if (last.all { it.kind == Kind.EXPENSE && it.paidBack == 0L } && said.none(Char::isDigit)) Repaid.find(line)?.let { f ->
+            val who = f.who ?: Repaid.named(f.rest, parser.everyone()) ?: Repaid.named(before, parser.everyone()) ?: if (f.they) null else "Someone"
+            if (who != null) return Heard.Change(last, last.flatMap { x -> x.copy(note = Repaid.without(x.note, who)).backFrom(who, f.half) })
+        }
         // "leo", when it is Leo already, and "cash", when it is in cash already.
         if (e.person?.lowercase() == said || last.size == 1 && parser.placeAlone(line) == e.account && e.kind != Kind.TRANSFER) return Heard.Change(last, last.map { it.copy(picked = it.picked || e.person?.lowercase() != said) }, said = before)
         // "not sam, leo"
@@ -192,7 +246,7 @@ class Talk(
         // "tunde bought it, i owe him", "it was on sam"
         if (last.size == 1 && e.kind == Kind.EXPENSE) THEY_PAID.find(said)?.let { m ->
             val who = m.groupValues[1]
-            if (parser.guess(who) == null && who !in setOf("i", "we", "me", "it")) return if (Regex("\\bowe\\b|\\bpay (?:him|her|them)\\b").containsMatchIn(said)) Heard.Change(last, listOf(Entry(Kind.BORROW, e.amount, e.account, person = who.replaceFirstChar(Char::uppercase)), e)) else if (Regex("treat|\\bon (?:him|her|them)\\b|gift").containsMatchIn(said)) Heard.Undo else null
+            if ((parser.guess(who) == null || parser.everyone().any { it.equals(who, true) }) && who !in setOf("i", "we", "me", "it")) return if (Regex("\\bowe\\b|\\bpay (?:him|her|them)\\b").containsMatchIn(said)) Heard.Change(last, listOf(Entry(Kind.BORROW, e.amount, e.account, person = who.replaceFirstChar(Char::uppercase)), e)) else if (Regex("treat|\\bon (?:him|her|them)\\b|gift").containsMatchIn(said)) Heard.Undo else null
         }
         // "no sorry card"
         if (last.size == 1 && e.kind != Kind.TRANSFER) MARK.find(low)?.let { m -> low.substring(minOf(m.range.last + 1, low.length)).trim(' ', ',').let { r -> if (r.isNotEmpty() && ' ' !in r.removePrefix("my ")) (parser.onlyPlace(r) ?: parser.onlyPlace("my $r"))?.let { return Heard.Change(last, listOf(e.copy(account = it, picked = true))) } } }
@@ -398,6 +452,9 @@ class Talk(
                 }
                 else -> null
             }
+            // "Loan or gift?", "it was a gift"
+            is Waiting.Which if (KEEPS_IT.containsMatchIn(low) && !Regex("\\bnot a (?:gift|present)\\b").containsMatchIn(low) && waiting.entries.any { it.kind == Kind.EXPENSE }) ->
+                return Heard.Save(ParseResult.Ok(listOf(waiting.entries.first { it.kind == Kind.EXPENSE }), waiting.daysAgo))
             is Waiting.Which -> {
                 val picked = waiting.entries.zip(waiting.options).firstOrNull { (_, o) -> o.say.equals(line, ignoreCase = true) }?.first
                     ?: parser.amountIn(line)?.first?.let { a -> waiting.entries.singleOrNull { it.amount == a } }
@@ -529,7 +586,7 @@ class Talk(
     companion object {
         private val COUNT = "two three four five six seven eight nine ten".split(" ").withIndex().associate { it.value to it.index + 2 }
         private const val NUMBER = "(\\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)"
-        private val TRAILING = Regex("[ ,]+(?:btw|by the way|actually|i think|sorry|lol|though|tho|thanks|pls|please|my bad)[.! ]*$", RegexOption.IGNORE_CASE)
+        private val TRAILING = Regex("[ ,]+(?:btw|by the way|actually|i think|sorry|lol|though|tho|thanks|pls|please|my bad|typo|oops)[.! ]*$", RegexOption.IGNORE_CASE)
         private val NOT_THERE = Regex("\\bnot (?:to |in |on |from |with |into )?((?:the |my )?\\p{L}+)[, ]+(?=(?:but |it was |its )?(?:to |in |on |from |with |into )?\\p{L})", RegexOption.IGNORE_CASE)
         private val THINKING = Regex("^(?:how much(?: was it)?|let me (?:see|think)|hm+|umm*|erm|uh)(?: now)?[?,. ]+(?=\\S*\\d)", RegexOption.IGNORE_CASE)
         private val HUH = Regex("(?:who|what|who to|who from|to who|from who|which one|where|how|huh|hm+|what do you mean|\\?+)\\??")
@@ -567,6 +624,20 @@ class Talk(
         private val ITS = Regex("(?:it'?s|its|it is|it was|that'?s|that is|that was) (\\$?\\d.*)")
         private val FOR_LOAN = Regex("\\b(?:money|cash|loan|what|that|the \\d+) (?:that )?i (?:had )?(lent|loaned|owed|owe|borrowed)\\b")
         private val PAID_IT = Regex("^(?:i )?(?:have )?(?:just |already |now )*(?:paid|returned|settled|cleared|gave) (?:it|him|her|them|that)\\b")
+        private val ALL_OF_THEM = Regex("(?:(?:and|oh|all right|ok) )*(both|all|everything|all of (?:it|them|that)|all three)(?: of them)?(?: (?:was|were|is|are|paid|went|came|on autopay))*(?: (?:out of|on|with|from|by|in|via|using))+ ((?:my |the )?\\p{L}[\\p{L} ]*)")
+        private val FORGET = Regex("(?:(?:no|oh|actually|wait|ok)[, ]+)*(?:forget|scrap|drop|skip|ignore|leave out|take out|cancel) (?:about )?(?:the |my |that )?(\\p{L}{3,}(?: \\p{L}+)?)(?:,.*| (?:my|i|he|she|they|it) .*)?")
+        private val MADE_TO = Regex("(?:(?:no|oh|actually|wait|sorry)[, ]+)*make (?:it|that) (?:\\d+|two|three|four|five|six)(?: \\p{L}+)?,? (?:so |that'?s |it'?s |and )?(\\$?\\d[\\d.,]*)(?: (?:dollars|bucks))? ?(?:altogether|total|in total|in all|all together)?")
+        private val PAID_SOME = Regex("(?:(?:and|but|then|i|just|already) )*(?:paid|gave|sent) (?:him|her|them)(?: back)? (\\$?\\d[\\d.,]*)(?: (?:dollars|bucks))?(?: (?:of it|of that|just now|already|today|back|so far|in cash|from .*|with .*))*")
+        private val OWES_ME_THEN = Regex("(?:(?:no|oh|wait|sorry|actually|other way round)[, ]+)*(?:he|she|they|it'?s (?:him|her|them) who|\\p{L}+) owes? me(?: (?:that|it|not me|i mean))?")
+        private val FELL_THROUGH = Regex("\\b(?:it|that|payment|they)? ?(?:did ?n[o']?t go through|got (?:declined|cancell?ed|rejected)|was (?:declined|cancell?ed|rejected)|bounced|fell through|never happened|didn'?t happen)\\b")
+        private val WAS_GIFT = Regex("(?:(?:no|nah|oh|actually|well|yeah|yes)[, ]+)*(?:it|that)(?:'?s| was) (?:just )?(?:a |my )?(?:\\p{L}+ )?(?:gift|present)(?: (?:from|for) .*)?")
+        private val OWES_OF_IT = Regex("(?:(?:and|but|oh|so) )*(?:my )?(\\p{L}+) (?:still )?owes? me (\\$?\\d[\\d.,]*)(?: (?:dollars|bucks))?(?: back)? (?:of|for|from) (?:that|it|this)")
+        private val TOOK_BACK = Regex("\\b(?:i )?(?:returned|took|sent|brought) (?:it|them|that)(?: back| in)?\\b(?=.*\\b(?:back|refund\\w*)\\b)|^(?:they |shop |the shop )?refunded (?:me|it)\\b|\\bgot (?:a|my|the) (?:full )?refund\\b|\\bgot (?:my|the) money back\\b")
+        private val BY_CARD = Regex("(?:(?:by|on|with|via|paid by|paid with|paid) )?(?:my |the )?(?:debit |bank )?card(?: payment)?")
+        private val IN_CASH = Regex("(?:(?:he|she|they|\\p{L}+) )?(?:handed|gave|gives|paid) (?:it|them|that|the money|me)?(?: to me| me)? ?(?:in|as) cash")
+        private val ABOUT_IT = Regex("^(?:(?:and|oh|but|actually) )*(?:i |we )?(?:paid|did|got|bought|had) (?:it|that|them)\\b|^(?:(?:and|oh|but|actually) )*(?:it|that|this|they)(?:'?s| was| were| is)?\\b|\\bcame out of\\b|\\bwent out\\b")
+        private val AGO = Regex("\\b(?:\\d+|two|three|four|five|six|seven) (?:days?|weeks?|months?) ago\\b")
+        private val KEEPS_IT = Regex("\\b(?:gift|present|not a loan|(?:he|she|they) can keep (?:it|that)|for (?:him|her|them) to keep|don'?t want it back)\\b")
         private val THEY_PAID = Regex("^(\\p{L}+) (?:bought|paid(?: for)?|covered|got|treated) (?:it|that|this|mine|for it|me)\\b")
         private val BOTH = Regex("(both|all)(?: of (?:them|it|that))?(?: (?:was|were|is|are|paid))?(?: (?:with|from|on|by|in|through))? ((?:my |the )?\\p{L}+(?: card| account)?)")
         private val SAME_WAY = Regex("\\bsame (?:way|place|card|account)\\b")

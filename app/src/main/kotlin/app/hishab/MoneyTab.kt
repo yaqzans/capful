@@ -1,5 +1,8 @@
 package app.hishab
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.scale
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -24,8 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,6 +55,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -72,9 +75,10 @@ import kotlin.math.roundToInt
 
 /** Where the money is, what is between you and people, and what is coming. */
 @Composable
-internal fun MoneyTab(state: HomeState, open: (Over) -> Unit) {
+internal fun MoneyTab(state: HomeState, actions: Actions, open: (Over) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item("blocks") { BlocksTop(state, open) }
+        if (state.book.accounts.size > 1) item("tip") { Tip(state, actions, "money", "Hold a block and drag it onto another one to move money. Touch it to see what happened there.") }
         people(state, open)
         item("bills") {
             if (state.bills.isNotEmpty()) Coming(state) { open(Over.Bills) }
@@ -101,14 +105,104 @@ private fun shade(n: Int, all: List<Pair<Color, Color>>): Pair<Color, Color> {
 
 private class Pull(val from: Long, val at: Offset, val over: Long?)
 
-/** Every place as a block, as big as what is in it. Hold one and drag it onto another to move money. */
+/**
+ * Every place as a block, as big as what is in it. Hold one and drag it onto another to move money.
+ * [shown] is a move that nobody's finger makes: from the first place to the second, from 0 to 1.
+ */
 @Composable
-private fun BlocksTop(state: HomeState, open: (Over) -> Unit) {
+internal fun BlockMap(state: HomeState, tall: Dp, modifier: Modifier = Modifier, shown: Triple<Long, Long, Float>? = null, onOpen: (Long) -> Unit, onDrop: (Long, Long) -> Unit) {
     val accounts = state.book.accounts
     val money = state.book.money
     val feel = LocalFeel.current
-    val hue = remember(accounts) { hues(accounts) }
+    // With only two places the smaller one still gets the strong colour, so the page is never all grey.
+    val paint = colors
+    val hue = remember(accounts, paint) {
+        hues(accounts).let { h ->
+            if (accounts.size != 2) return@let h
+            fun far(c: Color) = abs(c.red - paint.touch.red) + abs(c.green - paint.touch.green) + abs(c.blue - paint.touch.blue)
+            val strong = paint.blocks.indices.minBy { far(paint.blocks[it].first) }
+            val small = accounts.minBy { state.summary.accounts[it.id] ?: 0 }.id
+            h.mapValues { (id, n) -> if (id == small) strong else if (n % paint.blocks.size == strong) (strong + 1) % paint.blocks.size else n }
+        }
+    }
     var pull by remember { mutableStateOf<Pull?>(null) }
+    BoxWithConstraints(modifier.fillMaxWidth().height(tall)) {
+        val wide = maxWidth
+        val pixels = LocalDensity.current.density
+        val boxes = remember(state.summary.accounts, accounts, wide, tall) { Blocks.lay(accounts.map { state.summary.accounts[it.id] ?: 0 }, wide.value, tall.value, 6f) }
+        val look by rememberUpdatedState(boxes)
+        accounts.forEachIndexed { i, a ->
+            key(a.id) {
+                @Composable fun moving(to: Float) = animateFloatAsState(to, spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow), label = "block").value
+                val box = boxes[i]
+                val (x, y, w, h) = listOf(moving(box.x), moving(box.y), moving(box.width), moving(box.height))
+                val amount = state.summary.accounts[a.id] ?: 0
+                val byItself = shown?.takeIf { pull == null }
+                val target = pull?.let { it.over == a.id && it.from != a.id } ?: (byItself != null && byItself.second == a.id && byItself.third > 0.6f)
+                val taken = pull?.from ?: byItself?.first
+                // The one in the hand gets lighter, the one under it opens up.
+                val lift by animateFloatAsState(if (target) 1.03f else if (taken == a.id) 0.95f else 1f, tween(160, easing = Settle), label = "lift")
+                val (ground, ink) = shade(hue.getValue(a.id), colors.places)
+                val mark = colors.touch
+                val sum = if (state.settings.hidden) HIDDEN else (if (amount < 0) "−" else "") + money.plain(if (a.type == AccountType.CREDIT) abs(amount) else amount)
+                // A flat one says it all on one line.
+                val flat = h < 88
+                val letters = LocalDensity.current.fontScale
+                Box(
+                    Modifier.offset(x.dp, y.dp).size(w.dp, h.dp).scale(lift).alpha(if (taken == a.id) 0.55f else 1f)
+                        .pointerInput(a.id, accounts.size) {
+                            if (accounts.size < 2) return@pointerInput
+                            var at = Offset.Zero
+                            fun under(): Long? = look.indexOfFirst { b -> at.x / density in b.x..b.x + b.width && at.y / density in b.y..b.y + b.height }.let { n -> accounts.getOrNull(n)?.id }
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { at = Offset(look[i].x * density, look[i].y * density) + it; feel.tick(); pull = Pull(a.id, at, a.id) },
+                                onDragCancel = { pull = null },
+                                onDragEnd = { pull?.let { p -> if (p.over != null && p.over != p.from) onDrop(p.from, p.over) }; pull = null },
+                            ) { change, by ->
+                                change.consume(); at += by
+                                val now = under()
+                                if (now != pull?.over) feel.tick()
+                                pull = Pull(a.id, at, now)
+                            }
+                        }
+                        .tap(label = "Open", give = 0.02f) { onOpen(a.id) }.background(ground, BlockShape).clip(BlockShape).drawBehind {
+                            val line = state.placeMonths.getValue(a.id).line
+                            // The picture stays under the words, however low the block is.
+                            val words = 13 + (27 + 21) * letters + if (w > 170 && h > 190) 46 else if (h > 104) 38 else 30
+                            // What it started with is no movement.
+                            if (flat || line.distinct().size > 1 && state.placeMonths.getValue(a.id).lately.isNotEmpty()) months(line, ground, ink, if (flat) 0.16f else (0.2f + 0.12f * ((h - 100) / 200f).coerceIn(0f, 1f)).coerceAtMost((h - words) / h).coerceAtLeast(0.08f), !flat)
+                            else tenths(if (state.settings.hidden) 0 else tenth(state, a), ink, words + 21 * letters)
+                        }.then(if (target) Modifier.border(5.dp, if (ground == mark) colors.onHero else mark, BlockShape) else Modifier).padding(15.dp, if (flat) 6.dp else 13.dp),
+                ) {
+                    // Where there is no graph, the picture of the place fills the room under the words, large and quiet.
+                    val quiet = state.placeMonths.getValue(a.id).let { m -> m.line.distinct().size <= 1 || m.lately.isEmpty() }
+                    if (quiet && !flat && h > 150) Picture(a.type.icon, ink.copy(alpha = 0.16f), Modifier.align(Alignment.BottomEnd).offset(x = 10.dp, y = (-14).dp), (minOf(w * 0.72f, h - 118f)).coerceIn(48f, 170f).dp)
+                    Inside(state, a, w, h, ink, sum, flat)
+                }
+            }
+        }
+        // The same bubble, going from one block to the other by itself.
+        val auto = shown?.let { (from, to, part) ->
+            val a = boxes[accounts.indexOfFirst { it.id == from }]; val b = boxes[accounts.indexOfFirst { it.id == to }]
+            fun between(x: Float, y: Float) = (x + (y - x) * part) * pixels
+            Pull(from, Offset(between(a.x + a.width / 2, b.x + b.width / 2), between(a.y + a.height * 0.7f, b.y + b.height * 0.6f) + 46 * pixels), if (part > 0.6f) to else from)
+        }
+        LaunchedEffect(auto?.over, shown == null) { if (auto != null) pull = null }
+        (pull ?: auto)?.let { p ->
+            var size by remember { mutableStateOf(IntSize.Zero) }
+            val name = accounts.find { it.id == p.over }?.name
+            Box(
+                Modifier.offset { IntOffset((p.at.x - size.width / 2).roundToInt(), (p.at.y - size.height - 46.dp.toPx()).roundToInt()) }.onSizeChanged { size = it }
+                    .background(colors.touch, CircleShape).padding(18.dp, 11.dp),
+            ) { Text(if (p.over != null && p.over != p.from) "Move to $name" else "From ${state.book.name(p.from)}", color = colors.onTouch, style = Type.strong, maxLines = 1) }
+        }
+    }
+}
+
+/** The blocks, with what else can be done about places around them. */
+@Composable
+private fun BlocksTop(state: HomeState, open: (Over) -> Unit) {
+    val accounts = state.book.accounts
     Column(Modifier.fillMaxWidth().background(colors.hero).statusBarsPadding().padding(start = Side, end = Side, top = 14.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -119,62 +213,7 @@ private fun BlocksTop(state: HomeState, open: (Over) -> Unit) {
             if (accounts.size > 1) Box(Modifier.tap { open(Over.Move()) }.background(colors.onHero, ControlShape).heightIn(min = 48.dp).padding(horizontal = 18.dp), Alignment.Center) { Text("Move money", color = colors.hero, style = Type.strong) }
         }
         val tall = when { accounts.size <= 1 -> 236.dp; accounts.size <= 2 -> 250.dp; accounts.size <= 4 -> 330.dp; else -> (330 + (accounts.size - 3) / 2 * 88).dp }
-        BoxWithConstraints(Modifier.padding(top = 16.dp).fillMaxWidth().height(tall)) {
-            val wide = maxWidth
-            val boxes = remember(state.summary.accounts, accounts, wide, tall) { Blocks.lay(accounts.map { state.summary.accounts[it.id] ?: 0 }, wide.value, tall.value, 6f) }
-            val look by rememberUpdatedState(boxes)
-            accounts.forEachIndexed { i, a ->
-                key(a.id) {
-                    @Composable fun moving(to: Float) = animateFloatAsState(to, spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow), label = "block").value
-                    val box = boxes[i]
-                    val (x, y, w, h) = listOf(moving(box.x), moving(box.y), moving(box.width), moving(box.height))
-                    val amount = state.summary.accounts[a.id] ?: 0
-                    val target = pull?.let { it.over == a.id && it.from != a.id } == true
-                    val (ground, ink) = shade(hue.getValue(a.id), colors.blocks)
-                    val mark = colors.touch
-                    val shown = if (state.settings.hidden) HIDDEN else (if (amount < 0) "−" else "") + money.plain(if (a.type == AccountType.CREDIT) abs(amount) else amount)
-                    // A flat one says it all on one line.
-                    val flat = h < 88
-                    val letters = LocalDensity.current.fontScale
-                    Box(
-                        Modifier.offset(x.dp, y.dp).size(w.dp, h.dp).alpha(if (pull?.from == a.id) 0.55f else 1f)
-                            .pointerInput(a.id, accounts.size) {
-                                if (accounts.size < 2) return@pointerInput
-                                var at = Offset.Zero
-                                fun under(): Long? = look.indexOfFirst { b -> at.x / density in b.x..b.x + b.width && at.y / density in b.y..b.y + b.height }.let { n -> accounts.getOrNull(n)?.id }
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = { at = Offset(look[i].x * density, look[i].y * density) + it; feel.tick(); pull = Pull(a.id, at, a.id) },
-                                    onDragCancel = { pull = null },
-                                    onDragEnd = { pull?.let { p -> if (p.over != null && p.over != p.from) open(Over.Move(p.from, p.over)) }; pull = null },
-                                ) { change, by ->
-                                    change.consume(); at += by
-                                    val now = under()
-                                    if (now != pull?.over) feel.tick()
-                                    pull = Pull(a.id, at, now)
-                                }
-                            }
-                            .tap(label = "Open", give = 0.02f) { open(Over.Place(a.id)) }.background(ground, BlockShape).clip(BlockShape).drawBehind {
-                                val line = state.placeMonths.getValue(a.id).line
-                                // The picture stays under the words, however low the block is.
-                                val words = 13 + (27 + 21) * letters + if (w > 170 && h > 190) 46 else if (h > 104) 38 else 30
-                                // What it started with is no movement.
-                                if (flat || line.distinct().size > 1 && state.placeMonths.getValue(a.id).lately.isNotEmpty()) months(line, ground, ink, if (flat) 0.16f else (0.2f + 0.12f * ((h - 100) / 200f).coerceIn(0f, 1f)).coerceAtMost((h - words) / h).coerceAtLeast(0.08f), !flat)
-                                else tenths(if (state.settings.hidden) 0 else tenth(state, a), ink, words + 21 * letters)
-                            }.then(if (target) Modifier.border(5.dp, if (ground == mark) colors.onHero else mark, BlockShape) else Modifier).padding(15.dp, if (flat) 6.dp else 13.dp),
-                    ) {
-                        Inside(state, a, w, h, ink, shown, flat)
-                    }
-                }
-            }
-            pull?.let { p ->
-                var size by remember { mutableStateOf(IntSize.Zero) }
-                val name = accounts.find { it.id == p.over }?.name
-                Box(
-                    Modifier.offset { IntOffset((p.at.x - size.width / 2).roundToInt(), (p.at.y - size.height - 46.dp.toPx()).roundToInt()) }.onSizeChanged { size = it }
-                        .background(colors.touch, CircleShape).padding(18.dp, 11.dp),
-                ) { Text(if (p.over != null && p.over != p.from) "Move to $name" else "From ${state.book.name(p.from)}", color = colors.onTouch, style = Type.strong, maxLines = 1) }
-            }
-        }
+        BlockMap(state, tall, Modifier.padding(top = 16.dp), onOpen = { open(Over.Place(it)) }) { from, to -> open(Over.Move(from, to)) }
         TextLink("Add a place", Modifier.padding(top = 2.dp), colors.onHero) { open(Over.NewPlace) }
     }
 }
@@ -240,7 +279,7 @@ private fun BoxScope.Inside(state: HomeState, a: Account, w: Float, h: Float, in
                 // A quiet place still says how much of everything it holds.
                 if (month.lately.isEmpty() && share in 1..99 && "%" !in line && free > row * 1.6f) Say("$share% of it all")
             }
-            if (!wide) (((free - row * 3.6f) / row).toInt() - 1).coerceAtMost(4).let { n -> if (n >= 1 && month.lately.isNotEmpty()) Lately(n, Modifier.padding(top = 10.dp)) }
+            if (!wide) (((free - row * 4.4f) / row).toInt() - 1).coerceAtMost(4).let { n -> if (n >= 1 && month.lately.isNotEmpty()) Lately(n, Modifier.padding(top = 10.dp)) }
         }
         if (wide) (((h * 0.72f - 13) / row).toInt() - 1).coerceIn(1, 4).let { n -> Lately(n, Modifier.weight(1f)) }
     }
@@ -259,17 +298,13 @@ private fun tenth(state: HomeState, a: Account): Int {
     return if (all <= 0 || here <= 0) 0 else (here * 10.0 / all).roundToInt().coerceIn(1, 10)
 }
 
-/** Where nothing moves there is no line to draw. Ten caps say how much of everything is here instead. */
+/** Where nothing moves there is no line to draw. A bar says how much of everything is here instead. */
 private fun DrawScope.tenths(full: Int, ink: Color, below: Float) {
-    val side = 15.dp.toPx(); val room = size.height - below.dp.toPx() - 14.dp.toPx(); val wide = size.width - 2 * side
-    // One long row, or two short ones where the block is tall enough.
-    val columns = if (room > wide / 5 * 1.9f || wide / 10 < 11.dp.toPx() && room > wide / 5 * 1.6f) 5 else 10
-    val step = wide / columns; val r = minOf(step * 0.38f, room / (10 / columns) * 0.4f, 17.dp.toPx())
-    if (r < 2.5.dp.toPx()) return
-    repeat(10) { i ->
-        val at = Offset(side + r + (i % columns) * step, size.height - 15.dp.toPx() - r - (10 / columns - 1 - i / columns) * minOf(step, r * 2.7f))
-        drawCircle(ink, r, at, alpha = if (i < full) 0.8f else 0.16f)
-    }
+    val side = 15.dp.toPx(); val high = 12.dp.toPx(); val wide = size.width - 2 * side
+    if (size.height - below.dp.toPx() < 34.dp.toPx()) return
+    val at = Offset(side, size.height - side - high); val round = androidx.compose.ui.geometry.CornerRadius(high / 2)
+    drawRoundRect(ink, at, Size(wide, high), round, alpha = 0.2f)
+    if (full > 0) drawRoundRect(ink, at, Size(wide * full / 10, high), round, alpha = 0.85f)
 }
 
 /** The last four weeks along the bottom of a block, from edge to edge, in a flat tone of its own colour. */
@@ -326,9 +361,8 @@ internal fun MoveScreen(state: HomeState, start: Over.Move, onSave: (List<Entry>
                     val all = (most + into.coerceAtLeast(0)).coerceAtLeast(1).toFloat()
                     side(from, most - sum, 0.7f + (most - sum) / all); side(to, into + sum, 0.7f + (into + sum).coerceAtLeast(0) / all)
                 }
-                Slider(
-                    part, { val before = amount(part); part = it; exact = null; if (amount(it) != before) { if (it >= 0.995f || it <= 0.005f || it in 0.495f..0.505f) feel.stop() else feel.tick() } }, Modifier.padding(top = 10.dp).fillMaxWidth().height(56.dp).semantics { contentDescription = "How much" },
-                    colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent, inactiveTrackColor = colors.soft),
+                Handle(
+                    part, { val before = amount(part); part = it; exact = null; if (amount(it) != before) { if (it >= 0.995f || it <= 0.005f || it in 0.495f..0.505f) feel.stop() else feel.tick() } }, Modifier.padding(top = 10.dp).fillMaxWidth().height(56.dp).semantics { contentDescription = "How much" }
                 )
                 val usual = remember(state.entries, from, to) { state.entries.filter { it.kind == Kind.TRANSFER && it.account == from && it.toAccount == to }.maxByOrNull { it.at }?.amount }
                 if (usual != null && usual in 1..most && usual != sum) Box(Modifier.padding(top = 4.dp, bottom = 6.dp)) { Chip("Like last time, ${money.format(usual)}", R.drawable.ic_repeat) { exact = usual; feel.stop() } }

@@ -19,6 +19,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,14 +75,14 @@ private class Offer(val name: String, val type: AccountType, val detail: String 
 
 private val strings = listSaver<SnapshotStateList<String>, String>({ it.toList() }, { mutableStateListOf(*it.toTypedArray()) })
 
-private const val WHERE = 0
+private const val START = 0
+private const val WHERE = 1
 
-/** Where do you keep money, how much is there, and done. Nothing is assumed: someone with only cash sees only cash. */
+/** What do you count in, where do you keep it, how much is there, and done. Nothing is assumed: someone with only cash sees only cash. */
 @Composable
 fun SetupScreen(local: String?, locale: Locale = Locale.getDefault(), onRestore: (Uri) -> Unit = {}, onGoogle: () -> Unit = {}, onDone: (Setup) -> Unit) {
-    var step by rememberSaveable { mutableIntStateOf(WHERE) }
+    var step by rememberSaveable { mutableIntStateOf(START) }
     var currency by rememberSaveable { mutableStateOf(Currencies.CAPS) }
-    var choosing by rememberSaveable { mutableStateOf(false) }
     // Names of the ticked places, in the order they are asked about.
     val picked = rememberSaveable(saver = strings) { mutableStateListOf("Cash") }
     val own = rememberSaveable(saver = strings) { mutableStateListOf() }
@@ -87,9 +90,9 @@ fun SetupScreen(local: String?, locale: Locale = Locale.getDefault(), onRestore:
     var naming by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
-    val offers = remember(local, own.toList()) {
+    val offers = remember(local, currency, own.toList()) {
         listOf(Offer("Cash", AccountType.CASH, "In your pocket or purse"), Offer("Bank", AccountType.BANK, "An account or a debit card")) +
-            WALLETS[local].orEmpty().ifEmpty { "PayPal" }.split(",").map { Offer(it, AccountType.WALLET) } +
+            WALLETS[if (currency == Currencies.CAPS) local else currency].orEmpty().ifEmpty { "PayPal" }.split(",").map { Offer(it, AccountType.WALLET) } +
             Offer("Savings", AccountType.SAVINGS, "Put away, not for every day") + Offer("Credit card", AccountType.CREDIT, "You pay it off later") + Offer("Gold", AccountType.THING, "Or something else worth money") + own.map { Offer(it, AccountType.WALLET) }
     }
     val money = remember(currency) { Money(currency, locale) }
@@ -99,7 +102,7 @@ fun SetupScreen(local: String?, locale: Locale = Locale.getDefault(), onRestore:
     fun finish(main: Int) = onDone(Setup(currency, places.mapIndexed { i, o -> NewAccount(o.name, o.type, minor(amounts[offers.indexOf(o)]), main = i == main) }))
     // Savings and cards that are paid off later are seldom what someone reaches for.
     val payable = places.filter { it.type.spendable }
-    BackHandler(step > WHERE || naming) { if (naming) naming = false else go(step - 1) }
+    BackHandler(step > START || naming) { if (naming) naming = false else go(step - 1) }
 
     var before by rememberSaveable { mutableStateOf(false) }
     if (before) {
@@ -110,7 +113,6 @@ fun SetupScreen(local: String?, locale: Locale = Locale.getDefault(), onRestore:
             Section("Or") { Item({ Tile(R.drawable.ic_restore) }, "Pick a backup file", "One you saved yourself", arrow = true, last = true, onClick = { pick.launch(Backup.KINDS) }) }
         }
     }
-    if (choosing) return CurrencyScreen(currency, local, locale, null, { currency = it; choosing = false }) { choosing = false }
     if (naming) {
         val taken = offers.any { it.name.equals(name.trim(), ignoreCase = true) }
         return AskName(if (taken) "That one is already on the list" else "What is it called?", name, { name = it }, "Add it", { naming = false }, !taken, "Its name") {
@@ -121,10 +123,10 @@ fun SetupScreen(local: String?, locale: Locale = Locale.getDefault(), onRestore:
         val side = if (targetState > initialState) 1 else -1
         (slideInHorizontally(tween(260, easing = Settle)) { side * it / 5 } + fadeIn(tween(170, 40))) togetherWith (slideOutHorizontally(tween(200, easing = Settle)) { -side * it / 8 } + fadeOut(tween(90))) using null
     }, label = "step") { step -> when {
+        step == START -> CurrencyStart(currency, locale, { currency = it }, { before = true }) { go(WHERE) }
         step == WHERE -> Column(Modifier.fillMaxSize().background(colors.ground).systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = Side, end = Side, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { CurrencyChip(money, Currencies.name(currency, locale)) { choosing = true } }
-                TextLink("I used it before") { before = true }
+                Box(Modifier.weight(1f)) { CurrencyChip(money, Currencies.name(currency, locale)) { go(START) } }
             }
             LazyColumn(Modifier.weight(1f)) {
                 item {
@@ -137,17 +139,17 @@ fun SetupScreen(local: String?, locale: Locale = Locale.getDefault(), onRestore:
                 }
                 item { Another("Something else") { naming = true } }
             }
-            BigButton("Next", Modifier.padding(start = Side, end = Side, top = 10.dp, bottom = 14.dp), places.isNotEmpty()) { go(1) }
+            BigButton("Next", Modifier.padding(start = Side, end = Side, top = 10.dp, bottom = 14.dp), places.isNotEmpty()) { go(WHERE + 1) }
         }
-        step <= places.size -> {
-            val o = places[step - 1]
+        step <= places.size + 1 -> {
+            val o = places[step - 2]
             val at = offers.indexOf(o)
-            val last = step == places.size && payable.size < 2
+            val last = step == places.size + 1 && payable.size < 2
             AskAmount(
                 when (o.type) { AccountType.CASH -> "How much cash do you have?"; AccountType.CREDIT -> "How much do you owe on it?"; AccountType.BANK -> "How much is in the bank?"; AccountType.SAVINGS -> "How much have you saved?"; AccountType.THING -> "What is it worth?"; else -> "How much is in ${o.name}?" },
                 money, amounts[at], { amounts[at] = it }, if (last) "Done" else if (minor(amounts[at]) == 0L) "Nothing" else "Next",
                 onDone = { if (last) finish(places.indexOf(payable.firstOrNull())) else go(step + 1) }, onBack = { go(step - 1) },
-                hint = if (step == 1) "A rough guess is fine. You can fix it any time." else null,
+                hint = if (step == 2) "A rough guess is fine. You can fix it any time." else null,
                 corner = { TextLink("I'll do this later") { focus.clearFocus(); finish(places.indexOf(payable.firstOrNull())) } },
             ) { SoFar(places.map { it.name to minor(amounts[offers.indexOf(it)]).let { m -> if (it.type == AccountType.CREDIT) 0 else m } }, money) }
         }
@@ -190,26 +192,59 @@ fun CurrencyChip(money: Money, name: String, onClick: () -> Unit) {
     }
 }
 
-/** Bottle caps first, then the money of the country the phone is in, a few common ones, then everything else. */
+/** Bottle caps first, because they are what it starts with. Everything else by its name. */
+private fun currencies(query: String, locale: Locale): List<String> {
+    val first = listOf(Currencies.CAPS)
+    return (first + (Currencies.codes - first.toSet()).sortedBy { Currencies.name(it, locale) }).filter { query.isBlank() || "$it ${Currencies.name(it, locale)}".contains(query.trim(), ignoreCase = true) }
+}
+
+/** The very first page: which money. The cap on top shows the sign of whatever is picked. */
+@Composable
+private fun CurrencyStart(current: String, locale: Locale, onPick: (String) -> Unit, onBefore: () -> Unit, onNext: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val found = remember(query, locale) { currencies(query, locale) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(colors.ground).navigationBarsPadding().imePadding()) {
+        val room = maxHeight
+        Column(Modifier.fillMaxSize()) {
+            // With the letters open, or on a very low screen, the list needs the room more.
+            OnTop {
+                Column(Modifier.fillMaxWidth().background(colors.ground).statusBarsPadding()) {
+                    Row(Modifier.fillMaxWidth().padding(end = Side, top = 6.dp), Arrangement.End) { TextLink("I used it before", onClick = onBefore) }
+                    if (room > 560.dp) CapToss(remember(current) { Money(current, locale) }, Modifier.padding(top = 4.dp).fillMaxWidth().height(minOf(room * 0.31f, 290.dp)), minOf(room * 0.155f, 136.dp))
+                }
+            }
+            Text("What do you count in?", Modifier.padding(start = Side, end = Side, top = 20.dp).semantics { heading() }, style = Type.title)
+            Text("Pick your own money, or play with bottle caps first.", Modifier.padding(start = Side, end = Side, top = 4.dp), colors.dim)
+            NameField(query, "Search", Modifier.padding(start = Side, end = Side, top = 12.dp), R.drawable.ic_search) { query = it }
+            LazyColumn(Modifier.weight(1f).padding(top = 6.dp)) {
+                items(found, key = { it }) { code -> CurrencyRow(code, current, locale) { focus.clearFocus(); onPick(code) } }
+                if (found.isEmpty()) item { Text("No currency by that name", Modifier.padding(Side, 16.dp), colors.dim) }
+            }
+            BigButton(if (current == Currencies.CAPS) "Count in bottle caps" else "Count in ${Currencies.name(current, locale)}", Modifier.padding(start = Side, end = Side, top = 10.dp, bottom = 14.dp), onClick = onNext)
+        }
+    }
+}
+
+@Composable
+private fun CurrencyRow(code: String, current: String, locale: Locale, onClick: () -> Unit) {
+    val money = remember(code) { Money(code) }
+    Item({ Coin(money) }, Currencies.name(code, locale), if (code != Currencies.CAPS && money.symbol != code) code else "", tick = code == current, modifier = Modifier.semantics { selected = code == current }, onClick = onClick)
+}
+
+/** Another currency, later on. */
 @Composable
 fun CurrencyScreen(current: String, local: String?, locale: Locale = Locale.getDefault(), note: String? = null, onPick: (String) -> Unit, onClose: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     BackHandler(onBack = onClose)
-    val found = remember(query, locale) {
-        val first = listOfNotNull(Currencies.CAPS, local, "USD", "EUR", "GBP").distinct()
-        (first + (Currencies.codes - first.toSet()).sortedBy { Currencies.name(it, locale) })
-            .filter { query.isBlank() || "$it ${Currencies.name(it, locale)}".contains(query.trim(), ignoreCase = true) }
-    }
+    val found = remember(query, locale) { currencies(query, locale) }
     Column(Modifier.fillMaxSize().background(colors.ground).systemBarsPadding().imePadding().padding(top = 6.dp)) {
         IconButton(R.drawable.ic_back, "Back", Modifier.padding(start = 8.dp), onClick = onClose)
         Text("What do you count in?", Modifier.padding(start = Side, end = Side, top = 6.dp).semantics { heading() }, style = Type.title)
         if (note != null) Text(note, Modifier.padding(start = Side, end = Side, top = 4.dp), colors.dim)
         NameField(query, "Search", Modifier.padding(start = Side, end = Side, top = 14.dp), R.drawable.ic_search) { query = it }
         LazyColumn(Modifier.weight(1f).padding(top = 8.dp)) {
-            items(found, key = { it }) { code ->
-                val money = remember(code) { Money(code) }
-                Item({ Coin(money) }, Currencies.name(code, locale), if (code != Currencies.CAPS && money.symbol != code) code else "", tick = code == current, modifier = Modifier.semantics { selected = code == current }, onClick = { onPick(code) })
-            }
+            items(found, key = { it }) { code -> CurrencyRow(code, current, locale) { onPick(code) } }
             if (found.isEmpty()) item { Text("No currency by that name", Modifier.padding(Side, 16.dp), colors.dim) }
         }
     }

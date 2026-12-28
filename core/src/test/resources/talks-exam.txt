@@ -1,6 +1,6 @@
 grabbed a new phone charger / 25 => E 25 ~ shopping phone_charger
 i got a haircut / it was 18 bucks => E 18 ~ ~ haircut
-picked up my meds from the pharmacy / around 32 i think => E 32 ~ health meds
+picked up my meds from the pharmacy / around 32 i think => E 32 ~ health medicine
 took an uber home / twenty five => E 25 ~ transport uber
 had pizza with the guys / my share was $14 => E 14 ~ food pizza
 paid the wifi bill / 45 from the bank => E 45 citibank bills wifi_bill

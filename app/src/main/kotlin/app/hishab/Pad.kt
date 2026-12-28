@@ -1,5 +1,8 @@
 package app.hishab
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -22,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -41,6 +45,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.hishab.core.Money
 
+/** A key that is being pressed by nobody, in the tour. */
+internal val LocalLit = compositionLocalOf<Char?> { null }
+
 /** Number keys that are always on screen, so the phone's keyboard is never needed for an amount. */
 @Composable
 fun Pad(text: String, money: Money, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
@@ -52,21 +59,23 @@ fun Pad(text: String, money: Money, modifier: Modifier = Modifier, onChange: (St
     }
     Column(modifier.fillMaxWidth()) {
         for (row in listOf("123", "456", "789")) {
-            Row(Modifier.weight(1f)) { row.forEach { key -> Key(Modifier.weight(1f), { change(money.press(text, key)) }) { Text(key.toString(), style = Type.key) } } }
+            Row(Modifier.weight(1f)) { row.forEach { key -> Key(Modifier.weight(1f), { change(money.press(text, key)) }, lit = LocalLit.current == key) { Text(key.toString(), style = Type.key) } } }
         }
         Row(Modifier.weight(1f)) {
-            if (money.digits > 0) Key(Modifier.weight(0.5f), { change(money.press(text, money.decimal)) }) { Text(money.decimal.toString(), style = Type.key) }
-            Key(Modifier.weight(if (money.digits > 0) 0.5f else 1f).semantics { contentDescription = "Add another amount" }, { change(money.press(text, '+')) }) { Text("+", style = Type.key, color = if (text.isEmpty()) colors.dim else colors.text) }
-            Key(Modifier.weight(1f), { change(money.press(text, '0')) }) { Text("0", style = Type.key) }
-            Key(Modifier.weight(1f).semantics { contentDescription = "Erase" }, { change(text.dropLast(1)) }, { change("") }) { Picture(R.drawable.ic_erase, colors.text, size = 26.dp) }
+            if (money.digits > 0) Key(Modifier.weight(0.5f), { change(money.press(text, money.decimal)) }, grey = true) { Text(money.decimal.toString(), style = Type.key) }
+            Key(Modifier.weight(if (money.digits > 0) 0.5f else 1f).semantics { contentDescription = "Add another amount" }, { change(money.press(text, '+')) }, grey = true) { Text("+", style = Type.key, color = colors.onHero) }
+            Key(Modifier.weight(1f), { change(money.press(text, '0')) }, lit = LocalLit.current == '0') { Text("0", style = Type.key) }
+            Key(Modifier.weight(1f).semantics { contentDescription = "Erase" }, { change(text.dropLast(1)) }, { change("") }, strong = true) { Picture(R.drawable.ic_erase, colors.onTouch, size = 26.dp) }
         }
     }
 }
 
 @Composable
-private fun Key(modifier: Modifier, onClick: () -> Unit, onLong: (() -> Unit)? = null, face: @Composable () -> Unit) {
-    val feel = LocalFeel.current
-    Box(modifier.fillMaxSize().tap(give = 0.12f, onLong = onLong, longLabel = if (onLong != null) "Empty it" else null) { feel.tick(); onClick() }, Alignment.Center) { face() }
+private fun Key(modifier: Modifier, onClick: () -> Unit, onLong: (() -> Unit)? = null, grey: Boolean = false, strong: Boolean = false, lit: Boolean = false, face: @Composable () -> Unit) {
+    // Cream for the numbers, grey for the rest, with a darker edge below: keys, and not numbers floating on a page.
+    val c = colors
+    val (cap, below) = if (strong) c.touch to lerp(c.touch, c.text, 0.35f) else if (grey) c.hero to lerp(c.hero, Color.Black, 0.28f) else c.field to c.line
+    Box(modifier.fillMaxSize().padding(3.dp).tap(give = 0.07f, onLong = onLong, longLabel = if (onLong != null) "Empty it" else null, big = strong, onClick = onClick).background(below, ControlShape).padding(top = if (lit) 3.dp else 0.dp, bottom = if (lit) 0.dp else 3.dp).background(if (lit) lerp(cap, c.touch, 0.35f) else cap, ControlShape), Alignment.Center) { CompositionLocalProvider(LocalContentColor provides if (strong) c.onTouch else if (grey) c.onHero else c.text) { face() } }
 }
 
 /** A number with its symbol smaller beside it. Shrinks until it fits on one line. */
@@ -105,11 +114,11 @@ fun TypedAmount(text: String, money: Money, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun BigButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, quiet: Boolean = false, onClick: () -> Unit) {
+fun BigButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, quiet: Boolean = false, /** One of the colours of the blocks, with its ink. */ paint: Pair<Color, Color>? = null, onClick: () -> Unit) {
     Box(
-        modifier.fillMaxWidth().tap(enabled, onClick = onClick).height(54.dp).background(if (!enabled || quiet) colors.soft else colors.accent, ControlShape).padding(horizontal = 10.dp),
+        modifier.fillMaxWidth().tap(enabled, big = true, onClick = onClick).height(54.dp).background(paint?.first ?: if (!enabled || quiet) colors.soft else colors.touch, ControlShape).padding(horizontal = 10.dp),
         Alignment.Center,
-    ) { Text(label, color = if (!enabled) colors.dim else if (quiet) colors.text else colors.onAccent, style = Type.strong, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(11.sp, Type.strong.fontSize, 0.5.sp)) }
+    ) { Text(label, color = paint?.second ?: if (!enabled) colors.dim else if (quiet) colors.text else colors.onTouch, style = Type.strong, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(11.sp, Type.strong.fontSize, 0.5.sp)) }
 }
 
 @Composable

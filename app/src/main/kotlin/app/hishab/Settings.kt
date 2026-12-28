@@ -8,6 +8,8 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
     val layout: List<Shown> = Layout.read(values[Store.LAYOUT])
     val look: Look = Look.entries.find { it.name == values[Store.LOOK] } ?: Look.AUTO
 
+    val sizing: Sizing = Sizing.entries.find { it.name == values[SIZE] } ?: Sizing.NORMAL
+
     /** One for the day and one for the evening. */
     val day: Theme = Theme.entries.find { it.name == values[DAY] && !it.night } ?: Theme.SADDLE
     val evening: Theme = Theme.entries.find { it.name == values[EVENING] && it.night } ?: Theme.HEARTH_NIGHT
@@ -16,7 +18,15 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
     /** Reminders and guesses that were turned down. */
     val no: Set<String> = values[Store.NO].orEmpty().split("|").filter { it.isNotEmpty() }.toSet()
     val hidden: Boolean = values[HIDDEN] == "yes"
+    /** The day the week starts on: the usual one where the phone lives, until another is picked. And the day the report comes. */
+    val weekStart: java.time.DayOfWeek = java.time.DayOfWeek.entries.find { it.name == values[WEEK_START] } ?: java.time.temporal.WeekFields.of(java.util.Locale.getDefault()).firstDayOfWeek
+    val reportDay: java.time.DayOfWeek = java.time.DayOfWeek.entries.find { it.name == values[REPORT_DAY] } ?: java.time.DayOfWeek.SUNDAY
     val weekly: Boolean = values[WEEKLY] != "no"
+    /** People that were added by hand, before any money went back and forth. */
+    val added: List<String> = values[PEOPLE].orEmpty().lines().filter { it.isNotBlank() }
+
+    /** The suggestions above the text box were put away with the arrow. */
+    val offersDown: Boolean = values[OFFERS] == "down"
     val sound: Boolean = values[SOUND] != "no"
     val messages: Boolean = values[MESSAGES] == "yes"
 
@@ -48,7 +58,12 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
         const val DAY = "theme.day"
         const val EVENING = "theme.evening"
         const val HIDDEN = Store.PHONE_ONLY + "hidden"
+        const val SIZE = Store.PHONE_ONLY + "size"
+        const val OFFERS = Store.PHONE_ONLY + "offers"
         const val SOUND = Store.PHONE_ONLY + "sound"
+        const val PEOPLE = "people"
+        const val WEEK_START = "week.start"
+        const val REPORT_DAY = "week.report"
         const val WEEKLY = "weekly"
         const val MESSAGES = Store.PHONE_ONLY + "messages"
         const val BACKUP_TO = Store.PHONE_ONLY + "backup"

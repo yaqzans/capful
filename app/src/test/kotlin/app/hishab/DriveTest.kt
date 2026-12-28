@@ -15,6 +15,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,6 +40,7 @@ private class PretendDrive {
             val out: ByteArray = when {
                 error != 0 -> { code = error; "{}".toByteArray() }
                 x.requestHeaders.getFirst("Authorization") != "Bearer key" -> { code = 401; "{}".toByteArray() }
+                path == "/drive/v3/about" -> JSONObject().put("user", JSONObject().put("emailAddress", "someone@example.com")).toString().toByteArray()
                 path == "/upload/drive/v3/files" -> {
                     // As bytes, so that nothing is changed on the way.
                     val s = String(body, Charsets.ISO_8859_1); val edge = "--" + x.requestHeaders.getFirst("Content-Type").substringAfter("boundary=")
@@ -109,6 +111,39 @@ class DriveTest {
         // Asking again changes nothing until somebody has said it.
         later(); new.safe.run(); assertEquals(1, cloud.copies.size)
         assertTrue(new.safe.takeTheirs() is Safe.Outcome.Back); assertEquals(setOf("coffee"), new.notes()); assertNull(new.store.state.first()!!.settings.driveOther)
+    }
+
+    @Test fun itSaysWhoseDriveItIs() = assertEquals("someone@example.com", Drive("key", cloud.address).owner())
+
+    /** Gone means gone: from every phone, and a new phone starts with nothing. What isn't a backup stays. */
+    @Test fun deletingItFromDrive() = runBlocking {
+        val old = Phone("old").start(); old.say("coffee 5"); old.safe.run(); later(days = 1); old.say("tea 3"); old.safe.run()
+        later(); val new = Phone("new"); new.safe.run(); later(days = 1); new.say("lunch 9"); new.safe.run()
+        val n = cloud.copies.size; assertTrue(n >= 3); val others = cloud.files.size - n; assertTrue(others > 0)
+        assertEquals(n, new.safe.wipe())
+        assertEquals(0, cloud.copies.size); assertEquals(others, cloud.files.size); assertTrue("lunch" in new.notes())
+        later(); assertEquals(Safe.Outcome.Empty, Phone("clean").safe.run())
+        // When Drive says no, it has to say so instead of pretending.
+        later(); new.safe.run(); cloud.error = 500; assertTrue(runCatching { new.safe.wipe() }.isFailure); cloud.error = 0; assertEquals(1, cloud.copies.size)
+    }
+
+    /** The version for trying things out and the real one share a Google project, but never their backups. */
+    @Test fun madeUpMoneyNeverReachesTheRealApp() = runBlocking {
+        clock = Instant.parse("2027-02-01T12:00:00Z").toEpochMilli()
+        val real = Phone("real").start(); real.say("rent 500"); real.safe.run()
+        val trying = Phone("trying").start(); trying.say("coffee 5"); val test = Safe(trying.store, Drive("key", cloud.address, test = true), "trying", "trying") { clock }
+        assertEquals(Safe.Outcome.Saved, test.run())
+        later(); assertEquals(Safe.Outcome.Back::class, Phone("next").let { p -> p.safe.run().also { assertEquals(setOf("rent"), p.notes()) } }::class)
+        assertEquals(1, test.wipe()); assertEquals(1, cloud.copies.size)
+    }
+
+    /** What was planned can get lost with the app, so it has to know by itself that something is still waiting. */
+    @Test fun itKnowsWhatIsNotSavedYet() = runBlocking {
+        val p = Phone("p").start(); p.say("coffee 5"); assertFalse("nobody is signed in", Safe.unsaved(p.store))
+        p.store.set(Settings.DRIVE_ACCOUNT, "someone"); assertTrue(Safe.unsaved(p.store))
+        p.safe.run(); assertFalse(Safe.unsaved(p.store))
+        p.say("tea 3"); assertTrue(Safe.unsaved(p.store))
+        later(); p.safe.run(); assertFalse(Safe.unsaved(p.store))
     }
 
     @Test fun orThisPhoneCounts() = runBlocking {

@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 
 /** What the app says back. */
 data class Reply(
@@ -23,6 +26,8 @@ data class Reply(
     val ask: Talk.Waiting? = null,
     /** Named, but not one of their places yet. */
     val missing: app.hishab.core.ParseResult.NewPlace? = null,
+    /** Chosen by hand and saved with a button, so there is nothing left to check. */
+    val byHand: Boolean = false,
     /** Tells two equal replies apart. */
     val at: Long = 0,
 ) {
@@ -50,6 +55,9 @@ class Chat(private val store: Store, private val now: () -> Long) {
     val reply = MutableStateFlow<Reply?>(null)
 
     private val one = Mutex()
+    /** What was last put into another section all at once, for "undo". */
+    private var moved: List<Entry>? = null
+    private val BACK = Regex("undo(?: that| it)?|no|put (?:it|them|that) back|take (?:it|that) back|go back", RegexOption.IGNORE_CASE)
     private val SECTION = Regex("(?:please |can you |could you )?(?:add|make|create|open|start|new)(?: me)?(?: a| an| another)?(?: new)? (?:(?:section|category|kind)(?: of spending)?(?: called| named| for|:)? (.+)|(\\p{L}+(?: \\p{L}+){0,2}) (?:section|category))", RegexOption.IGNORE_CASE)
     private var last: List<Entry> = emptyList()
     private var lastAt = 0L
@@ -110,8 +118,29 @@ class Chat(private val store: Store, private val now: () -> Long) {
             val kind = store.addSection(name, app.hishab.core.Ready.signFor(name))
             if (kind != null) return Reply(text, Reply.Tone.TOLD, line = "${kind.label} is there. " + (app.hishab.core.Ready.find(name)?.let { "It knows ${it.words.take(3).joinToString(", ")} and more." } ?: "Put something in it once, and it learns what belongs there."), at = now()).also { reply.value = it }
         }
-        val answer = if (waiting == null && !MessageReader.looksLikeOne(text)) state.answer(text) else null
-        val next = if (answer != null) Reply(text, Reply.Tone.TOLD, line = answer) else act(state, text, message(state, text) ?: understand(state, text, spoken))
+        val were = moved
+        moved = null
+        if (were != null && BACK.matches(text.trim().trimEnd('.', '!')) && store.unchange(were)) return Reply(text, Reply.Tone.TOLD, line = "Back to how it was").copy(at = now()).also { reply.value = it }
+        if (waiting == null) withContext(Thinking.on) { app.hishab.core.Many.read(text, state.book, state.entries) { state.parser.onlyPlace(it) != null } }?.let { wish ->
+            val to = wish.to
+            val line = when {
+                to == null -> "There is no section called ${wish.named} yet. Say “add a section called ${wish.named}” first."
+                wish.entries.isEmpty() -> "All of it is in ${to.label} already"
+                else -> {
+                    store.replace(wish.entries, wish.entries.map { it.copy(category = to) })
+                    moved = wish.entries
+                    forget()
+                    "${if (wish.entries.size == 1) "One entry is" else "${wish.entries.size} entries are"} in ${to.label} now. Say “undo” and it goes back."
+                }
+            }
+            return Reply(text, Reply.Tone.TOLD, line = line).copy(at = now()).also { reply.value = it }
+        }
+        // Never on the thread that draws: the screen would stand still while it thinks.
+        val (answer, heard) = withContext(Thinking.on) {
+            val answer = if (waiting == null && !MessageReader.looksLikeOne(text)) state.answer(text) else null
+            answer to if (answer != null) null else message(state, text) ?: understand(state, text, spoken)
+        }
+        val next = if (heard == null) Reply(text, Reply.Tone.TOLD, line = answer.orEmpty()) else act(state, text, heard)
         next.copy(at = now()).also { reply.value = it }
     }
 
@@ -203,12 +232,12 @@ class Chat(private val store: Store, private val now: () -> Long) {
     }
 
     /** Written down in another way, by a button or the number pad. It shows the same receipt. */
-    suspend fun show(entries: List<Entry>, line: String? = null) = one.withLock {
+    suspend fun show(entries: List<Entry>, line: String? = null, byHand: Boolean = false) = one.withLock {
         last = entries
         lastAt = now()
         waiting = null
         counted = emptyList()
-        reply.value = Reply("", Reply.Tone.DONE, entries, line, at = now())
+        reply.value = Reply("", Reply.Tone.DONE, entries, line, byHand = byHand, at = now())
     }
 
     /** Something on the receipt was changed by hand. */
@@ -276,3 +305,6 @@ fun Entry.title(book: app.hishab.core.Book): String {
         Kind.OPENING -> note.ifEmpty { "Started with" }
     }
 }
+
+/** Where sentences are understood. Tests do it on the spot. */
+internal object Thinking { var on: CoroutineDispatcher = Dispatchers.Default }

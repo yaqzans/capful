@@ -130,6 +130,16 @@ object Currencies {
     /** Bottle caps: what everyone counts in until they pick something else. */
     const val CAPS = "CAPS"
 
+    /** Roughly how many make up the price of a cup of coffee divided by four, in round numbers: only for examples that should look right. */
+    private val SMALL = mapOf(
+        "ALL" to 100, "AMD" to 500, "AOA" to 1000, "ARS" to 1000, "BDT" to 50, "BIF" to 2000, "CDF" to 2000, "CLP" to 1000, "COP" to 4000, "CRC" to 500, "CZK" to 20, "DJF" to 200, "DOP" to 50, "DZD" to 100, "EGP" to 50, "ETB" to 100,
+        "GMD" to 50, "GNF" to 10000, "GYD" to 200, "HTG" to 100, "HUF" to 400, "IDR" to 10000, "INR" to 50, "IQD" to 1000, "IRR" to 100000, "ISK" to 100, "JMD" to 200, "JPY" to 100, "KES" to 100, "KGS" to 50, "KHR" to 4000, "KMF" to 500, "KPW" to 1000, "KRW" to 1000, "KZT" to 500,
+        "LAK" to 20000, "LBP" to 100000, "LKR" to 200, "LRD" to 200, "MGA" to 5000, "MKD" to 50, "MMK" to 2000, "MNT" to 2000, "MUR" to 50, "MWK" to 2000, "MZN" to 50, "NGN" to 1000, "NIO" to 40, "NPR" to 100, "PHP" to 50, "PKR" to 200, "PYG" to 5000, "RSD" to 100, "RUB" to 100, "RWF" to 1000,
+        "SDG" to 500, "SOS" to 500, "SSP" to 1000, "SYP" to 10000, "THB" to 20, "TWD" to 20, "TZS" to 2000, "UGX" to 4000, "UYU" to 50, "UZS" to 10000, "VND" to 20000, "VUV" to 100, "XAF" to 500, "XOF" to 500, "XPF" to 100, "YER" to 200, "ZMW" to 20, "ZAR" to 10, "MXN" to 10, "TRY" to 20, "UAH" to 20,
+        "SEK" to 10, "NOK" to 10, "DKK" to 5, "HKD" to 5, "CNY" to 5, "PLN" to 4, "BRL" to 5, "MAD" to 10, "AFN" to 50, "NAD" to 10, "LSL" to 10, "SZL" to 10, "BWP" to 10, "SCR" to 10, "MVR" to 10, "MDL" to 10, "GHS" to 10, "ERN" to 10, "CUP" to 50, "CVE" to 100, "BTN" to 50, "HNL" to 20, "GTQ" to 5, "STN" to 20, "SRD" to 20, "MRU" to 40, "TTD" to 5,
+    )
+    fun everyday(code: String): Int = SMALL[code] ?: 1
+
     /** Bottle caps, then currencies in use today. */
     val codes: List<String> = (
         "CAPS AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF " +

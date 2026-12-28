@@ -45,7 +45,7 @@ object Reminders {
     fun open(context: Context, action: String = Intent.ACTION_MAIN): PendingIntent =
         PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    fun show(context: Context, id: Int, title: String, text: String, undo: List<Long> = emptyList()) {
+    fun show(context: Context, id: Int, title: String, text: String, undo: List<Long> = emptyList(), action: String = Intent.ACTION_MAIN) {
         if (!QuickEntry.allowed(context)) return
         val manager = context.getSystemService<NotificationManager>()!!
         manager.createNotificationChannel(
@@ -55,7 +55,7 @@ object Reminders {
             id,
             NotificationCompat.Builder(context, CHANNEL).ours()
                 .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setContentIntent(open(context)).setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setContentIntent(open(context, action)).setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .apply { if (undo.isNotEmpty()) addAction(0, "Undo", QuickEntry.undoing(context, undo, id)) }
                 .build(),
         )
@@ -67,7 +67,8 @@ object Reminders {
     /** This week next to the one before, in one line. Null when there is nothing to tell. */
     fun week(state: HomeState): String? {
         val money = state.book.money
-        val monday = state.today.minusDays(state.today.dayOfWeek.value - 1L)
+        // The seven days up to the day of the report.
+        val monday = state.today.minusDays(6)
         fun during(from: LocalDate) = state.entries.filter { Instant.ofEpochMilli(it.at).atZone(state.zone).toLocalDate().let { d -> d >= from && d < from.plusWeeks(1) } }
         val now = during(monday)
         val spent = now.sumOf { it.spending }
@@ -116,6 +117,17 @@ class BackupJob : JobService() {
                 )
             }
         }
+
+        /**
+         * On leaving the app and on opening it. Some phones throw away what was planned when the app is swiped away, so
+         * whatever isn't in Drive yet goes right now instead of in three minutes.
+         */
+        fun now(context: Context) {
+            val app = context.applicationContext
+            CoroutineScope(Dispatchers.IO).launch { runCatching { if (Safe.unsaved(Store.get(app))) soon(app, 0) } }
+        }
+
+        fun cancel(context: Context) { runCatching { context.getSystemService<JobScheduler>()!!.cancel(ID) } }
 
         /** True when there is nothing to try again. */
         suspend fun run(context: Context, store: Store, now: Long = System.currentTimeMillis()): Boolean {
@@ -208,11 +220,11 @@ class DailyJob : JobService() {
                         Reminders.show(context, 4000 + (name.lowercase().hashCode() and 0xFFF), if (theirs) "$name said they'd pay you back today" else "Pay $name back today", money.format(amount))
                 }
             }
-            if (state.settings.weekly && state.today.dayOfWeek == DayOfWeek.SUNDAY && hour >= 17 && once("week ${state.today}")) {
+            if (state.settings.weekly && state.today.dayOfWeek == state.settings.reportDay && hour >= 17 && once("week ${state.today}")) {
                 Reminders.week(state)?.let { text ->
                     val monday = state.today.minusDays(6)
                     val spent = state.entries.filter { Instant.ofEpochMilli(it.at).atZone(state.zone).toLocalDate() >= monday }.sumOf { it.spending }
-                    Reminders.show(context, 3000, "${money.format(spent)} spent this week", text)
+                    Reminders.show(context, 3000, "${money.format(spent)} spent this week", text, action = MainActivity.WEEK)
                 }
             }
             store.set(Settings.TOLD, told.takeLast(60).joinToString("|"))

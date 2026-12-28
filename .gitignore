@@ -26,3 +26,6 @@ private/
 .claude/settings.local.json
 
 .DS_Store
+
+.claude/launch.json
+.claude/scheduled_tasks.lock

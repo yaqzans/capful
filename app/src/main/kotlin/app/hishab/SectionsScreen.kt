@@ -122,13 +122,13 @@ private fun OneSection(state: HomeState, kind: Category, actions: Actions, onNam
     fun save(label: String = kind.label, sign: String = kind.sign ?: "", words: List<String> = given) { actions.changeSection(kind, label, sign, words); onName(label.trim()) }
     BackHandler(onBack = onClose)
     val taken = !name.trim().equals(kind.label, true) && state.book.kinds.any { it.label.equals(name.trim(), true) }
-    Page(kind.label, null, onClose, { if (kind.base != Category.OTHER) IconButton(R.drawable.ic_trash, "Throw it out", color = colors.bad) { removing = true } }) {
+    Page(kind.label, null, onClose, { if (kind.base != Category.OTHER) IconButton(R.drawable.ic_trash, "Throw it out", color = colors.onHero) { removing = true } }) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding().padding(top = 8.dp, bottom = 24.dp)) {
             if (removing) Notice(R.drawable.ic_trash, "Throw ${kind.label} out?", detail = if (inside.isEmpty()) "Nothing is in it." else "The ${inside.size} ${if (inside.size == 1) "thing" else "things"} in it stay, and go to where they fit best.") {
-                Row(Modifier.padding(start = 34.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) { Small("Throw it out", true) { actions.removeSection(kind); onClose() }; Small("Keep it") { removing = false } }
+                Chips(Modifier.padding(start = 34.dp, top = 10.dp)) { Small("Throw it out", true) { actions.removeSection(kind); onClose() }; Small("Keep it") { removing = false } }
             }
             if (fits.isNotEmpty()) Notice(kind.icon, if (fits.size == 1) "Something from before fits here" else "${fits.size} things from before fit here", detail = fits.map { it.title(state.book) }.distinct().take(3).joinToString(", ")) {
-                Row(Modifier.padding(start = 34.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) { Small("Move them here", true) { actions.moveInto(kind, fits) } }
+                Chips(Modifier.padding(start = 34.dp, top = 10.dp)) { Small("Move them here", true) { actions.moveInto(kind, fits) } }
             }
             Row(Modifier.padding(start = Side, end = Side, top = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 NameField(name, "Its name", Modifier.weight(1f)) { name = it }

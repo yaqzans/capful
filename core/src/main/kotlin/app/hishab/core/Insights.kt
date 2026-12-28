@@ -132,11 +132,11 @@ class Insights(private val book: Book, private val entries: List<Entry>, private
 
     private fun subscriptions(): Insight? {
         val monthly = bills.filter { it.every != Every.WEEK && it.category != null && Parser.keyOf(it.name).let { k -> Words.isOnline(k) } }
-        if (monthly.size < 2) return null
+        if (monthly.isEmpty()) return null
         val sum = monthly.sumOf { if (it.every == Every.YEAR) it.amount / 12 else it.amount }
         return Insight(
-            "subs ${firstOfMonth.year} ${(firstOfMonth.monthValue + 2) / 3}", "${monthly.size} subscriptions, ${f(sum)} a month", "${monthly.sortedByDescending { it.amount }.take(4).joinToString(", ") { it.name }}. That's ${f(sum * 12)} a year.", Insight.Mood.FACT,
-            tip = "Still using all of them?", category = Category.BILLS, weight = score(sum) + 0.2,
+            "subs ${firstOfMonth.year} ${(firstOfMonth.monthValue + 2) / 3}", if (monthly.size == 1) "${monthly[0].name} is ${f(sum)} a month" else "${monthly.size} subscriptions, ${f(sum)} a month", (if (monthly.size == 1) "" else monthly.sortedByDescending { it.amount }.take(4).joinToString(", ", postfix = ". ") { it.name }) + "That's ${f(sum * 12)} a year.", Insight.Mood.FACT,
+            tip = if (monthly.size == 1) "Still using it?" else "Still using all of them?", category = Category.BILLS, weight = score(sum) + 0.2,
         )
     }
 

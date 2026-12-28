@@ -1,5 +1,12 @@
 package app.hishab
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.OffsetMapping
@@ -93,7 +100,7 @@ interface Voice {
 
 /** The text box, the microphone, and what the app says back. This is how most things are written down. */
 @Composable
-internal fun Composer(state: HomeState, reply: Reply?, actions: Actions, typed: String?, onTyped: () -> Unit, voice: Voice?, onPad: () -> Unit, onAmount: (Entry) -> Unit = {}, onFix: (Entry) -> Unit) {
+internal fun Composer(state: HomeState, reply: Reply?, actions: Actions, typed: String?, onTyped: () -> Unit, voice: Voice?, folded: Boolean = false, onPad: () -> Unit, onAmount: (Entry) -> Unit = {}, onFix: (Entry) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
     LaunchedEffect(typed) { if (typed != null) { text = typed; onTyped() } }
@@ -107,6 +114,13 @@ internal fun Composer(state: HomeState, reply: Reply?, actions: Actions, typed: 
         delay(if (voice?.listening == true) 120 else 30)
         value = withContext(thinking) { actions.peek(state, saying) }
     }
+    val feel = LocalFeel.current
+    // A tick when it is time to talk, so nobody has to look, and an answer when it stops.
+    val hears = voice?.listening == true && voice.ready
+    var talked by remember { mutableStateOf(false) }
+    LaunchedEffect(hears) {
+        if (hears) { talked = true; feel.tick() } else if (talked) { talked = false; if (voice?.words.isNullOrBlank()) feel.no() else feel.heard() }
+    }
     val accent = colors.accent
     val marks = remember(heard, state.book, accent) { Understood(heard, state, accent) }
     val answer = remember(text, state) { if (text.isBlank()) null else state.answer(text) }
@@ -119,7 +133,7 @@ internal fun Composer(state: HomeState, reply: Reply?, actions: Actions, typed: 
     BackHandler(text.isNotEmpty() || reply != null) { if (text.isNotEmpty()) { text = ""; focus.clearFocus() } else actions.closeReply() }
 
     val line = colors.line
-    Column(Modifier.background(colors.ground).lineAbove(line).padding(bottom = 10.dp).animateContentSize(tween(180, easing = Settle), Alignment.BottomStart)) {
+    Column(Modifier.background(colors.ground).lineAbove(line).animateContentSize(tween(180, easing = Settle), Alignment.BottomStart)) {
         val listening = voice?.listening == true
         when {
             text.isNotBlank() -> {
@@ -134,6 +148,7 @@ internal fun Composer(state: HomeState, reply: Reply?, actions: Actions, typed: 
                 else if (voice.long) Text("Tell me your whole day. Take your time, and tap when you're done.", Modifier.padding(start = Side, end = Side, top = 14.dp), colors.dim, style = Type.small)
             reply != null -> Answer(state, reply, actions, onFix, onAmount)
         }
+        Column(Modifier.fillMaxWidth().padding(top = if (reply != null || text.isNotBlank() || listening) 10.dp else 0.dp).padding(bottom = 10.dp)) {
         // What usually fits this hour, or what was typed before that starts the same way.
         val offers = remember(text, state, reply == null) {
             when {
@@ -142,7 +157,9 @@ internal fun Composer(state: HomeState, reply: Reply?, actions: Actions, typed: 
                 else -> state.suggestions.filter { s -> state.missed.none { it.daysAgo == 0 && it.entry.note.equals(s.note, ignoreCase = true) } }
             }
         }
-        if (offers.isNotEmpty() && !listening) {
+        // Out of the way while reading, and for good when someone put them down. What fits the words being typed always shows.
+        val down = state.settings.offersDown
+        if (offers.isNotEmpty() && !listening && (text.isNotBlank() || !folded && !down)) {
             LazyRow(Modifier.padding(top = 10.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(offers) { e -> Chip("${e.title(state.book)} ${state.book.money.plain(e.amount)}", e.icon) { actions.add(listOf(e)); if (text.isNotEmpty()) { text = ""; focus.clearFocus() } } }
             }
@@ -153,11 +170,15 @@ internal fun Composer(state: HomeState, reply: Reply?, actions: Actions, typed: 
                 textStyle = Type.body.copy(color = colors.text), cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }),
                 decorationBox = { field ->
-                    Row(Modifier.background(colors.field, ControlShape).border(1.5.dp, if (text.isEmpty()) colors.line else colors.accent, ControlShape).heightIn(min = 54.dp).padding(start = 16.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.background(colors.field, ControlShape).border(1.5.dp, if (text.isEmpty()) colors.line else colors.accent, ControlShape).heightIn(min = 50.dp).padding(start = 16.dp, end = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f).padding(vertical = 8.dp), Alignment.CenterStart) {
                             if (listening && voice!!.words.isEmpty()) Text(if (voice.ready) "Listening…" else "One moment…", color = colors.dim)
                             else if (!listening && text.isEmpty()) Text(if (reply?.ask != null) "Answer here" else "Say or type it", color = colors.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             field()
+                        }
+                        if (text.isEmpty() && !listening && offers.isNotEmpty() && !folded) {
+                            val turn by animateFloatAsState(if (down) 180f else 0f, tween(200, easing = Settle), label = "arrow")
+                            Box(Modifier.size(40.dp, 44.dp).tap(give = 0.08f) { actions.set(Settings.OFFERS, if (down) "up" else "down") }.semantics { contentDescription = if (down) "Show suggestions" else "Hide suggestions" }, Alignment.Center) { Picture(R.drawable.ic_down, colors.dim, Modifier.rotate(turn), size = 20.dp) }
                         }
                         if (text.isEmpty() && !listening) IconButton(R.drawable.ic_keypad, "Number pad", color = colors.dim) { focus.clearFocus(); onPad() }
                         if (text.isNotEmpty() && !listening) Box(Modifier.size(44.dp).tap { text = "" }.semantics { contentDescription = "Clear" }, Alignment.Center) { Picture(R.drawable.ic_close, colors.dim, size = 20.dp) }
@@ -167,6 +188,7 @@ internal fun Composer(state: HomeState, reply: Reply?, actions: Actions, typed: 
             val send = text.isNotBlank() && !listening
             if (send || voice == null) Round(R.drawable.ic_send, "Save", enabled = send) { send() }
             else Round(if (listening) R.drawable.ic_check else R.drawable.ic_mic, if (listening) "Done" else "Say it", level = if (listening) voice.level else null, onLong = if (listening) null else { { focus.clearFocus(); voice.listenLong() } }) { focus.clearFocus(); voice.toggle() }
+        }
         }
     }
 }
@@ -200,7 +222,7 @@ private fun Round(icon: Int, label: String, enabled: Boolean = true, level: Floa
     val ring by animateFloatAsState(level ?: 0f, tween(90), label = "level")
     val touch = colors.touch
     Box(
-        Modifier.size(54.dp).drawBehind { if (level != null) drawCircle(touch, size.minDimension / 2 * (1.2f + 0.35f * ring), alpha = 0.28f) }
+        Modifier.size(50.dp).drawBehind { if (level != null) drawCircle(touch, size.minDimension / 2 * (1.2f + 0.35f * ring), alpha = 0.28f) }
             .tap(enabled, give = 0.08f, onLong = onLong, longLabel = "Tell your whole day", onClick = onClick).background(if (enabled) touch else colors.soft, ControlShape).semantics { contentDescription = label },
         Alignment.Center,
     ) { Picture(icon, if (enabled) colors.onTouch else colors.dim, size = 24.dp) }
@@ -281,7 +303,7 @@ internal fun Entry.how(state: HomeState): String {
         Kind.EXPENSE -> listOfNotNull((category?.label ?: "No kind yet").takeIf { it != title(state.book) }, place, if (paidBack > 0) "${state.book.money.format(paidBack)} came back" else null).joinToString(" · ")
         Kind.TRANSFER -> if (fee > 0) "Moved, ${state.book.money.format(fee)} fee" else "Moved"
         Kind.INCOME, Kind.REPAY, Kind.BORROW -> "Into $place"
-        Kind.LEND, Kind.PAY_BACK -> if (kind == Kind.LEND && note.isNotEmpty()) "Their part of ${note.lowercase()}" else "From $place"
+        Kind.LEND, Kind.PAY_BACK -> if (kind == Kind.LEND && note.isNotEmpty()) "For ${note.lowercase()}" else "From $place"
         Kind.OLD_LOAN, Kind.OLD_DEBT -> "From before"
         Kind.GIVE_UP -> if (fee > 0) "Counted as spent" else "It was never in your total"
         Kind.HELD_IN, Kind.HELD_OUT, Kind.CORRECTION, Kind.OPENING -> place
@@ -299,7 +321,30 @@ private fun Told(text: String, icon: Int = R.drawable.ic_check) {
 /** The same thing was already moved to this place before. Once can be chance, twice is a habit. */
 private fun twice(state: HomeState, e: Entry, place: Long) = state.entries.any { it.id != e.id && it.picked && it.account == place && Parser.keyOf(it.note) == Parser.keyOf(e.note) }
 
-private enum class Picking { PLACE, KIND, DAY }
+/** After pressing Save: that it worked, what it was, and a way back. It goes by itself. */
+@Composable
+private fun Saved(state: HomeState, reply: Reply, actions: Actions, onFix: (Entry) -> Unit) {
+    val all = reply.entries.map { e -> state.entries.find { it.id == e.id } ?: e }
+    val e = all.first()
+    val pop = remember(reply.at) { Animatable(0.4f) }
+    LaunchedEffect(reply.at) { pop.animateTo(1f, spring(0.5f, Spring.StiffnessMedium)) }
+    OnCard {
+        Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp).fillMaxWidth().background(colors.ground, BlockShape).padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).scale(pop.value).background(colors.touch, CircleShape), Alignment.Center) { Picture(R.drawable.ic_check, colors.onTouch, size = 21.dp) }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("Saved", style = Type.strong)
+                Text(
+                    if (all.size > 1) "${all.size} things" else "${e.title(state.book)}, ${if (state.settings.hidden) HIDDEN else e.sum(state).first}",
+                    color = colors.dim, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (all.size == 1) TextLink("Change") { onFix(e) }
+            TextLink("Undo", onClick = actions::undo)
+        }
+    }
+}
+
+private enum class Picking { PLACE, KIND, DAY, BACK }
 
 /** What was written down, open to be put right with one touch, and anything it still has to ask. */
 @Composable
@@ -319,14 +364,17 @@ private fun Answer(state: HomeState, reply: Reply, actions: Actions, onFix: (Ent
                 IconButton(R.drawable.ic_close, "Close", color = colors.dim, onClick = actions::closeReply)
             }
             Reply.Tone.ASKED -> Unit
-            Reply.Tone.DONE -> {
+            Reply.Tone.DONE -> if (reply.byHand && reply.entries.isNotEmpty()) Saved(state, reply, actions, onFix) else {
                 Row(Modifier.padding(start = Side, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(22.dp).background(colors.accent, CircleShape), Alignment.Center) { Picture(R.drawable.ic_check, colors.onAccent, size = 14.dp) }
-                    Text(reply.line?.takeIf { it == "Changed" } ?: if (reply.entries.size > 2) "${reply.entries.size} things written down" else "Written down", Modifier.weight(1f).padding(start = 10.dp), colors.dim, style = Type.small)
+                    Box(Modifier.size(22.dp).background(colors.touch, CircleShape), Alignment.Center) { Picture(R.drawable.ic_check, colors.onTouch, size = 14.dp) }
+                    Text(reply.line?.takeIf { it == "Changed" } ?: if (reply.entries.size > 2) "Saved, ${reply.entries.size} things" else "Saved", Modifier.weight(1f).padding(start = 10.dp), colors.dim, style = Type.small)
                     TextLink("Undo", onClick = actions::undo)
-                    IconButton(R.drawable.ic_close, "Close", color = colors.dim, onClick = actions::closeReply)
+                    Small("Done", true, Modifier.semantics { contentDescription = "Done" }, onClick = actions::closeReply)
+                    Box(Modifier.width(12.dp))
                 }
                 val many = reply.entries.size > 2
+                // It is safe already. This is only for when something was understood wrongly.
+                if (!many && reply.ask == null) Text("Not right? Touch what should change.", Modifier.padding(start = Side, bottom = 6.dp), colors.dim, style = Type.small)
                 reply.entries.forEach { e ->
                     // The list itself is the truth: it may have been changed on another screen.
                     val now = state.entries.find { it.id == e.id } ?: e
@@ -343,6 +391,7 @@ private fun Answer(state: HomeState, reply: Reply, actions: Actions, onFix: (Ent
                         when (picking?.takeIf { it.first == now.id }?.second) {
                             Picking.PLACE -> PlaceChips(state.book.accounts, now.account) { a -> if (a.id != now.account && now.kind == Kind.EXPENSE && now.note.isNotBlank() && twice(state, now, a.id)) moved = now.copy(account = a.id); change(now.copy(account = a.id, picked = true)) }
                             Picking.KIND -> KindChips(state, now.category) { change(now.copy(category = it)) }
+                            Picking.BACK -> Backers(state, null, onNew = { onFix(now.owedBy("")) }) { who -> if (who != null) change(now.owedBy(who)) else picking = null }
                             Picking.DAY -> PickDay(day, { it <= state.today }, { picking = null }) { change(now.on(it, state)) }
                             null -> Chips {
                                 if (now.kind == Kind.TRANSFER) Chip(now.how(state)) { onFix(now) }
@@ -352,6 +401,7 @@ private fun Answer(state: HomeState, reply: Reply, actions: Actions, onFix: (Ent
                                 }
                                 if (now.kind == Kind.EXPENSE) Chip(now.category?.label ?: "What kind?", now.category.icon, more = true) { picking = now.id to Picking.KIND }
                                 if (day != state.today) Chip(state.sayDay(day), R.drawable.ic_day, more = true) { picking = now.id to Picking.DAY }
+                                if (now.kind == Kind.EXPENSE && now.paidBack == 0L && reply.entries.size == 1) Chip("I get it back", R.drawable.ic_restore) { picking = now.id to Picking.BACK }
                             }
                         }
                     }
@@ -386,7 +436,10 @@ internal fun Entry.on(day: LocalDate, state: HomeState): Entry =
 
 @Composable
 private fun Question(ask: Talk.Waiting, actions: Actions, quiet: Boolean = false, saved: Boolean = true) {
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().background(colors.touch, ControlShape).padding(14.dp, 12.dp)) {
+    // It rises out of the text box, because that is where the answer goes.
+    val up = remember(ask.question) { Animatable(0f) }
+    LaunchedEffect(ask.question) { up.animateTo(1f, tween(240, easing = Settle)) }
+    Column(Modifier.graphicsLayer { translationY = (1 - up.value) * 28.dp.toPx(); alpha = up.value }.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().background(colors.touch, ControlShape).padding(14.dp, 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(ask.question, Modifier.weight(1f), colors.onTouch, style = Type.strong)
             // Without a receipt above it there is no other way out.

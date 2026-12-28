@@ -49,7 +49,7 @@ class ThemesTest : Screens() {
     @Test fun nightMarket() = walk(Theme.NIGHT_MARKET)
 
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.3f)
-    fun smallPhoneByDay() = walk(Theme.SADDLE, "small-")
+    fun smallPhoneByDay() = walk(Theme.SADDLE, "small-", Sizing.LARGE)
 
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.3f)
     fun smallPhoneByNight() = walk(Theme.HEARTH_NIGHT, "small-")
@@ -57,9 +57,9 @@ class ThemesTest : Screens() {
     private val wrong = linkedSetOf<String>()
     private var folder = ""
 
-    private fun walk(theme: Theme, size: String = "") {
+    private fun walk(theme: Theme, size: String = "", sizing: Sizing = Sizing.NORMAL) {
         folder = "themes/$size${theme.name.lowercase()}"
-        usualLife()
+        usualLife(mapOf(Settings.SIZE to sizing.name))
         show(theme)
 
         // A part that breaks is written down, and the walk goes on from the home screen.
@@ -78,7 +78,7 @@ class ThemesTest : Screens() {
         graph.performTouchInput { click(centerRight - Offset(width * 0.1f, 0f)) }; look("home-ahead"); need("You'd have")
         tap("Back to today")
         press("Hide my money"); look("home-hidden"); press("Show my money")
-        write("coffee 4.50"); look("typing"); press("Save"); look("saved"); need("Written down")
+        write("coffee 4.50"); look("typing"); press("Save"); look("saved"); need("Saved")
         val before = state().summary.total
         say("got 3000 from a client"); look("asked"); if (there("Where did")) tapLast("Bank"); look("answered")
         assertEquals(before + 300_000, state().summary.total)
@@ -90,7 +90,7 @@ class ThemesTest : Screens() {
         }
         part("pad") {
         // The number pad, all the ways in.
-        press("Number pad"); look("pad-empty"); pad("250"); look("pad")
+        press("Number pad"); look("pad-empty"); pad("250"); tapLast("Food"); look("pad")
         tap("Move"); look("pad-move"); leave()
 
         }
@@ -104,19 +104,20 @@ class ThemesTest : Screens() {
         tap("Borrow"); look("borrow"); leave()
         find("Sam"); look("money-people"); tap("Sam"); look("person"); tap("Paid you back"); look("person-paid"); leave(); press("Back")
         find("Prize money"); tap("Prize money"); look("pot"); press("Back")
-        find("Between you and people"); drag("Bank", "Cash"); look("dragged"); press("Back")
+        up(); top(); drag("Bank", "Cash"); look("dragged"); press("Back")
 
         }
         part("insights") {
         // Insights: the wheel, a kind of spending, everything below.
-        tapLast("Insights"); look("insights")
+        // The tabs are away while reading on. A little way back, and they are there.
+        up(); tapLast("Insights"); look("insights")
         compose.onNodeWithContentDescription("What it went on").performTouchInput { click(center + Offset(width * 0.4f, 0f)) }; look("wheel")
         for (i in 1..4) { down(); look("insights-$i") }
 
         }
         part("history") {
         // What was written down: finding, changing, removing.
-        tapLast("Home"); history(); look("history"); write("sneakers"); look("search")
+        up(); tapLast("Home"); top(); history(); look("history"); write("sneakers"); look("search")
         compose.onNode(hasSetTextAction()).performTextReplacement("zzzz"); look("search-none")
         compose.onNode(hasSetTextAction()).performTextReplacement("sneakers"); settle()
         compose.onAllNodes(hasText("Sneakers") and hasClickAction())[0].performTouchInput { click() }; look("fix"); leave(); leave()
@@ -124,7 +125,7 @@ class ThemesTest : Screens() {
         }
         part("settings") {
         // Settings, every page.
-        press("Settings"); look("settings"); down(); look("settings-more"); up()
+        up(); top(); press("Settings"); look("settings"); down(); look("settings-more"); up()
         for (page in listOf("What you pay with", "Monthly bills", "Home screen", "Backup", "Currency")) { tap(page); look("settings-" + page.lowercase().replace(' ', '-')); press("Back") }
         press("Back"); need("Today")
         }

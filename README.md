@@ -1,24 +1,71 @@
-<img src="docs/icon.svg" width="88" alt="Capful icon: three stacks of bottle caps">
+<p align="center"><a href="https://yaqzans.github.io/capful/"><img src="docs/icon.svg" width="104" alt="Capful icon: three stacks of bottle caps"></a></p>
 
-# Capful
+<h1 align="center">Capful</h1>
 
-A calm money app for Android. You type or say what happened, like telling a friend, and it is written down.
+<p align="center">A money app for Android. Tell it what you spent, the way you would tell a friend.</p>
 
-> Yesterday I spent 12 on lunch and 30 on a shirt, then lent Sam 20.
+<p align="center"><a href="https://github.com/yaqzans/capful/releases/latest/download/Capful.apk"><b>Download for Android (5 MB)</b></a><br>
+Android 8 or newer. Free, no ads, no account.<br>
+<a href="https://yaqzans.github.io/capful/">See the website and try a sentence in your browser</a></p>
 
-That is three things, on the right day, in the right place, and Sam still owes you 20.
+<p align="center">
+<img src="docs/shots/home.webp" width="200" alt="The first page: a line of the month with a handle to drag">
+<img src="docs/shots/money.webp" width="200" alt="Every place you keep money as a block, as big as what is in it">
+<img src="docs/shots/wheel.webp" width="200" alt="A wheel with one month of spending">
+<img src="docs/shots/entry.webp" width="200" alt="The number pad with sections above it">
+</p>
 
-- Understands ordinary sentences: spending, income, loans, splitting a bill, moving money
-- Works in any currency, and counts in bottle caps until you choose one
-- Everything stays on your phone. No ads, no account with us, no server
-- Optional backup to your own Google Drive, and a new phone carries on where the old one stopped
+<p align="center"><sub>The money in the pictures is made up, and counted in bottle caps. You pick your own currency.</sub></p>
 
-The understanding runs on the phone, with rules and word lists. No online AI is involved.
+## How it works
 
-It is still being made, and there is no download yet. [Home page](https://yaqzans.github.io/capful/) ·
-[Privacy](https://yaqzans.github.io/capful/privacy.html)
+You type or say something like this:
 
-## Building it
+> Yesterday lunch 12 and a shirt 30, lent Sam 20, and got paid 900 into the bank.
+
+That becomes four things, on the right day and in the right place, and Sam owes you 20. It copes with hurried spelling too:
+
+| You type | It writes down |
+|---|---|
+| `meds 12` | Medicine, 12, under Health |
+| `3 tshrts 9 ea` | T-shirts, 27 |
+| `dinner 80 split with Maya` | 40 for you, and Maya owes you 40 |
+| `burger 9 that Sam will pay for` | Nothing spent. Sam owes you 9 |
+| `sam pd me bk 20` | Sam paid back 20 |
+| `move all pizza to eating out` | Every pizza you ever wrote down changes its section |
+
+You can also ask: *who owes me, when did I last pay rent, am I spending more than last month?*
+
+Don't feel like typing? The number pad does the same with a few taps, and the button always says what it is about to do.
+
+## What else is in it
+
+- **A line you can drag.** Back to any day to see what you had, ahead to see what will be left after the bills.
+- **Places as blocks.** Cash, bank, savings, a wallet, gold in a drawer. Hold one and drop it on another to move money.
+- **A wheel** of where the month went. It spins, it ticks, and it stops somewhere.
+- **People.** Who owes whom, paid back bit by bit, with a reminder and a message ready to send.
+- **Your own sections.** Rename them, throw them out, add new ones. It learns from what you put where.
+- **A weekly report** on the day you like, and your week starts when you say it does.
+- **Eight looks,** one for the day and one for the evening.
+- **Backup** to your own Google Drive if you want it. A new phone carries on where the old one stopped.
+- Monthly bills that write themselves down, bank messages turned into entries, a widget, a spreadsheet export.
+
+## Install
+
+1. [Download Capful.apk](https://github.com/yaqzans/capful/releases/latest/download/Capful.apk) on your phone and open it.
+2. Android warns about apps from outside the Play Store. Allow it once.
+3. Pick your currency, tick where you keep money, and say your first sentence.
+
+## Privacy
+
+There is no server and nothing to sign up for. What you write down stays on the phone. If you switch the backup on, a copy
+goes to your own Google Drive, and the app can only see the files it made there. Speaking uses the speech service of your
+phone, which may be online. [The whole story](https://yaqzans.github.io/capful/privacy.html)
+
+Understanding sentences happens on the phone as well: rules, word lists and a small network of a few hundred kilobytes that
+was trained for this and nothing else.
+
+## Build from source
 
 You need JDK 21 and the Android SDK.
 
@@ -28,10 +75,9 @@ You need JDK 21 and the Android SDK.
 ./gradlew :app:assembleDebug        # a version to install
 ```
 
-"Sign in with Google" only works in a build whose signing key Google knows. For your own build, follow
+`core/` understands and calculates, `app/` is what you see. The package is still called `hishab`, its first name. "Sign in
+with Google" only works in a build whose signing key Google knows, so for your own build follow
 [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md) with your own project.
-
-`core/` understands and calculates, `app/` is what you see. The package is still called `hishab`, its first name.
 
 ## Licence
 

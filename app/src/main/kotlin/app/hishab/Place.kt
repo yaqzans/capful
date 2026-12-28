@@ -129,10 +129,10 @@ internal fun PlaceScreen(state: HomeState, place: Account, actions: Actions, ope
                     if (several) Item({ Tile(R.drawable.ic_trash) }, "Remove", arrow = true, last = true, onClick = { doing = Doing.REMOVE })
                 }
             }
-            if (history.isNotEmpty()) item { Section("What happened here") {} }
+            if (history.isNotEmpty()) item { DayHead("What happened here") }
             // A new place says how to use it, instead of leaving half a page empty.
             else item {
-                Section("Nothing here yet") {}
+                DayHead("Nothing here yet")
                 if (several && !card) Item({ Tile(R.drawable.ic_bulb) }, "Try saying “put 20 in ${place.name}”", "Or hold another block on the Money page and drag it onto this one.")
                 if (card || balance > 0 || !several) Item({ Tile(R.drawable.ic_pencil) }, if (card) "Say “shoes 40 with ${place.name}”" else "Say “lunch 9 from ${place.name}”", "Then it shows up here, and in this amount.", last = true)
             }
@@ -162,7 +162,7 @@ internal fun NewPlaceScreen(state: HomeState, onDone: (String, AccountType, Long
     val picked = type
     if (picked == null) {
         Page("Where else do you keep money?", onClose = onClose) {
-            Column(Modifier.padding(top = 10.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 10.dp, bottom = 20.dp)) {
                 val kinds = AccountType.entries - AccountType.HELD
                 kinds.forEach { t ->
                     Item(

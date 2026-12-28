@@ -17,3 +17,5 @@ The letters in the app are **Instrument Sans** (The Instrument Sans Project Auth
 The colours are palettes shared by the people of **COLOURlovers**.
 
 The full licence texts are in `licenses/`.
+
+The sounds are made by `tools/sounds/make.py`, from nothing but numbers.

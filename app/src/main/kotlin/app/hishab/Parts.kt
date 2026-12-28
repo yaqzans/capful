@@ -1,5 +1,7 @@
 package app.hishab
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -85,13 +87,15 @@ internal fun Modifier.lineAbove(color: Color) = drawBehind { drawLine(color, Off
 /** A part of a page: its name, maybe something to do about it, and rows under it. */
 @Composable
 internal fun Section(title: String, modifier: Modifier = Modifier, side: String? = null, action: Pair<String, () -> Unit>? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().padding(top = 26.dp)) {
-        Row(Modifier.padding(start = Side, end = if (action != null) 8.dp else Side).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f).semantics { heading() }, style = Type.card)
+    Card(modifier.padding(top = 10.dp)) {
+        Row(Modifier.padding(start = Side - 5.dp, end = if (action != null) 6.dp else Side, top = 10.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(5.dp, 18.dp).background(colors.touch, CircleShape))
+            Text(title, Modifier.weight(1f).padding(start = 9.dp).semantics { heading() }, style = Type.card)
             if (side != null) Text(side, color = colors.dim, style = Type.small)
             if (action != null) TextLink(action.first, onClick = action.second)
         }
         content()
+        Box(Modifier.height(14.dp))
     }
 }
 
@@ -106,6 +110,11 @@ internal fun Item(
     picture: @Composable () -> Unit, title: String, detail: String = "", amount: String = "", modifier: Modifier = Modifier,
     color: Color = colors.text, arrow: Boolean = false, last: Boolean = false, under: String? = null, onClick: (() -> Unit)? = null, label: String? = null, tick: Boolean = false,
 ) {
+    val page = colors
+    // Straight on the page a row is a light key of its own. On a card it is a line among others.
+    if (!LocalOnCard.current) return OnCard {
+        Item(picture, title, detail, amount, modifier.padding(horizontal = 9.dp, vertical = 2.dp).clip(ControlShape).background(colors.ground), color.takeIf { it != page.text } ?: colors.text, arrow, true, under, onClick, label, tick)
+    }
     val line = colors.line
     Row(
         (if (onClick != null) modifier.press(label = label, onClick = onClick) else modifier).then(if (last) Modifier else Modifier.lineBelow(line, Side + 52.dp))
@@ -115,7 +124,7 @@ internal fun Item(
         picture()
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             // Without an amount beside it there is room to say it all.
-            val lines = if (!roomy() && amount.isEmpty()) 3 else if (amount.isEmpty() || !roomy()) 2 else 1
+            val lines = if (!roomy()) 6 else if (amount.isEmpty()) 3 else 1
             Text(title, style = Type.strong, maxLines = lines, overflow = TextOverflow.Ellipsis)
             if (detail.isNotEmpty()) Text(detail, color = colors.dim, style = Type.small, maxLines = lines, overflow = TextOverflow.Ellipsis)
         }
@@ -140,12 +149,13 @@ internal fun Another(label: String, icon: Int = R.drawable.ic_plus, onClick: () 
 /** The one thing worth interrupting for: a question or a tip, with what can be done about it. */
 @Composable
 internal fun Notice(icon: Int, title: String, modifier: Modifier = Modifier, detail: String? = null, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit = {}) {
+    OnCard {
     Column(
         modifier.padding(start = Side, end = Side, top = 18.dp).then(if (onClick != null) Modifier.tap(give = 0.015f, onClick = onClick) else Modifier).fillMaxWidth()
-            .background(colors.field, ControlShape).padding(14.dp, 13.dp),
+            .background(colors.ground, BlockShape).padding(15.dp, 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Picture(icon, colors.text, size = 22.dp)
+            Tile(icon, size = 36.dp, ground = colors.touch, color = colors.onTouch)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(title, style = Type.strong)
                 if (detail != null) Text(detail, Modifier.padding(top = 2.dp), colors.dim, style = Type.small)
@@ -154,13 +164,14 @@ internal fun Notice(icon: Int, title: String, modifier: Modifier = Modifier, det
         }
         content()
     }
+    }
 }
 
 /** A small button. The [strong] one is what most people want. */
 @Composable
-internal fun Small(label: String, strong: Boolean = false, modifier: Modifier = Modifier, ground: Color = colors.ground, onClick: () -> Unit) {
-    Box(modifier.tap(onClick = onClick).background(if (strong) colors.accent else ground, ControlShape).height(42.dp).padding(horizontal = 16.dp), Alignment.Center) {
-        Text(label, color = if (strong) colors.onAccent else colors.text, style = Type.small.copy(fontWeight = Type.strong.fontWeight), maxLines = 1)
+internal fun Small(label: String, strong: Boolean = false, modifier: Modifier = Modifier, ground: Color = colors.soft, onClick: () -> Unit) {
+    Box(modifier.tap(onClick = onClick).background(if (strong) colors.accent else ground, ControlShape).heightIn(min = 42.dp).padding(horizontal = 16.dp, vertical = 6.dp), Alignment.Center) {
+        Text(label, color = if (strong) colors.onAccent else colors.text, style = Type.small.copy(fontWeight = Type.strong.fontWeight), maxLines = if (roomy()) 1 else 3)
     }
 }
 
@@ -168,10 +179,10 @@ internal fun Small(label: String, strong: Boolean = false, modifier: Modifier = 
 @Composable
 internal fun Chip(label: String, icon: Int? = null, on: Boolean = false, more: Boolean = false, ground: Color = colors.soft, onClick: () -> Unit) {
     Row(
-        Modifier.semantics { selected = on }.tap(onClick = onClick).height(42.dp).background(if (on) colors.accent else ground, ControlShape).padding(start = 12.dp, end = if (more) 8.dp else 12.dp),
+        Modifier.semantics { selected = on }.tap(onClick = onClick).height(42.dp).background(if (on) colors.touch else ground, ControlShape).padding(start = 12.dp, end = if (more) 8.dp else 12.dp),
         Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
     ) {
-        val ink = if (on) colors.onAccent else colors.text
+        val ink = if (on) colors.onTouch else colors.text
         if (icon != null) Picture(icon, if (on) ink else colors.accent, size = 18.dp)
         Text(label, color = ink, style = Type.small, maxLines = 1)
         if (more) Picture(R.drawable.ic_down, if (on) ink else colors.dim, size = 16.dp)
@@ -192,7 +203,7 @@ internal fun PlaceChips(accounts: List<Account>, current: Long?, center: Boolean
 @Composable
 internal fun Segments(labels: List<String>, current: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
     val at by animateFloatAsState(current.toFloat(), tween(220, easing = Settle), label = "segment")
-    val (marker, ground) = colors.accent to colors.soft
+    val (marker, ground) = colors.touch to colors.soft
     Row(
         modifier.height(46.dp).background(ground, ControlShape).padding(3.dp).drawBehind {
             val width = size.width / labels.size
@@ -202,7 +213,7 @@ internal fun Segments(labels: List<String>, current: Int, modifier: Modifier = M
         labels.forEachIndexed { i, label ->
             val on = i == current
             Box(Modifier.weight(1f).fillMaxHeight().semantics { selected = on }.tap(give = 0f) { onPick(i) }, Alignment.Center) {
-                Text(label, color = if (on) colors.onAccent else colors.text, style = Type.small.copy(fontWeight = Type.strong.fontWeight), maxLines = 1)
+                Text(label, color = if (on) colors.onTouch else colors.text, style = Type.small.copy(fontWeight = Type.strong.fontWeight), maxLines = 1)
             }
         }
     }
@@ -210,16 +221,21 @@ internal fun Segments(labels: List<String>, current: Int, modifier: Modifier = M
 
 /** A screen over the others: a way back, its name, and whatever belongs under it. */
 @Composable
-internal fun Page(title: String?, hint: String? = null, onClose: () -> Unit, corner: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+internal fun Page(title: String?, hint: String? = null, onClose: () -> Unit, corner: @Composable () -> Unit = {}, /** More for the coloured top. */ top: @Composable ColumnScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onClose)
-    Column(Modifier.fillMaxSize().background(colors.ground).systemBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(8.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(R.drawable.ic_back, "Back", onClick = onClose)
-            Box(Modifier.weight(1f))
-            corner()
+    Column(Modifier.fillMaxSize().background(colors.ground).navigationBarsPadding()) {
+        // The same coloured top as the three main pages.
+        Column(Modifier.fillMaxWidth().background(colors.hero).statusBarsPadding().padding(bottom = if (title != null) 16.dp else 0.dp)) {
+            Row(Modifier.fillMaxWidth().padding(8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(R.drawable.ic_back, "Back", color = colors.onHero, onClick = onClose)
+                Box(Modifier.weight(1f))
+                corner()
+            }
+            if (title != null) Text(title, Modifier.padding(start = Side, end = Side).semantics { heading() }, colors.onHero, style = Type.title)
+            if (hint != null) Text(hint, Modifier.padding(start = Side, end = Side, top = 4.dp), colors.heroDim)
+            top()
         }
-        if (title != null) Text(title, Modifier.padding(start = Side, end = Side, top = 4.dp).semantics { heading() }, style = Type.title)
-        if (hint != null) Text(hint, Modifier.padding(start = Side, end = Side, top = 4.dp), colors.dim)
+        Box(Modifier.height(if (title != null) 8.dp else 14.dp))
         content()
     }
 }
@@ -228,7 +244,7 @@ internal fun Page(title: String?, hint: String? = null, onClose: () -> Unit, cor
 internal fun OnOff(on: Boolean, name: String, onSwitch: (Boolean) -> Unit) = Switch(
     on, onSwitch, Modifier.padding(start = 6.dp).semantics { contentDescription = name },
     colors = SwitchDefaults.colors(
-        checkedTrackColor = colors.accent, checkedThumbColor = colors.onAccent, checkedBorderColor = colors.accent,
+        checkedTrackColor = colors.touch, checkedThumbColor = colors.onTouch, checkedBorderColor = colors.touch,
         uncheckedTrackColor = colors.soft, uncheckedThumbColor = colors.dim, uncheckedBorderColor = colors.line,
     ),
 )
@@ -271,7 +287,7 @@ internal fun LineGraph(values: List<Long>, color: Color, modifier: Modifier) {
 @Composable
 internal fun PartsBar(parts: List<Long>, modifier: Modifier = Modifier) {
     val drawn = drawnOnce()
-    val shades = listOf(colors.accent) + colors.kinds.map { it.first }
+    val shades = colors.shades.map { it.first }
     Canvas(modifier.fillMaxWidth().height(14.dp).clip(CircleShape)) {
         val total = parts.sum().toFloat().coerceAtLeast(1f)
         val gap = 2.dp.toPx()
@@ -286,10 +302,10 @@ internal fun PartsBar(parts: List<Long>, modifier: Modifier = Modifier) {
 
 /** A bar for each thing. Touch or drag to pick one. */
 @Composable
-internal fun Bars(values: List<Long>, picked: Int, says: String, modifier: Modifier = Modifier, slots: Int = values.size, fill: Float = 0.66f, onPick: (Int) -> Unit) {
+internal fun Bars(values: List<Long>, picked: Int, says: String, modifier: Modifier = Modifier, slots: Int = values.size, fill: Float = 0.66f, /** On the coloured top, where other colours can be seen. */ onTop: Boolean = false, onPick: (Int) -> Unit) {
     val drawn = drawnOnce(values.size)
     val feel = LocalFeel.current
-    val (plain, strong, faint) = Triple(colors.accent.copy(alpha = 0.32f), colors.accent, colors.line)
+    val (plain, strong, faint) = if (onTop) Triple(colors.heroBar, colors.touch, colors.heroSoon) else Triple(colors.accent.copy(alpha = 0.32f), colors.accent, colors.line)
     fun pick(x: Float, width: Int) {
         val at = (x / width * slots).toInt().coerceIn(0, values.lastIndex)
         if (at != picked) { feel.tick(); onPick(at) }
@@ -305,7 +321,7 @@ internal fun Bars(values: List<Long>, picked: Int, says: String, modifier: Modif
         val round = CornerRadius(minOf(wide / 2, 4.dp.toPx()))
         repeat(slots) { i ->
             val amount = values.getOrNull(i) ?: 0
-            val tall = if (amount == 0L) 3.dp.toPx() else (size.height * amount / most * drawn).coerceAtLeast(5.dp.toPx())
+            val tall = if (amount == 0L) 3.dp.toPx() else (size.height * (if (onTop) kotlin.math.sqrt(amount / most) else amount / most) * drawn).coerceAtLeast(5.dp.toPx())
             drawRoundRect(if (i == picked) strong else if (amount == 0L) faint else plain, Offset(slot * i + (slot - wide) / 2, size.height - tall), Size(wide, tall), round)
         }
     }

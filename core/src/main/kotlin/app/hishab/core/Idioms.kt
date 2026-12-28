@@ -13,6 +13,19 @@ internal object Idioms {
     private const val INSTITUTION = "shop|store|seller|insurance|amazon|asos|ebay|company|airline|hotel|school|landlord|they|bank|restaurant|gym|uber|supplier|vendor"
 
     private val ALL: List<Pair<Regex, String>> = listOf(
+        // ---- the way the owner says it ----
+        "\\b(?:spotted|fronted) (?!(?:for|the|a|an|on|in|at|some|this|that|by)\\b)(\\p{L}+) (?=\\$?\\d)" to "lent $1 ", "\\b(?:yesterday too|too yesterday|also yesterday)\\b" to "yesterday",
+        "^(?:the |my )?bank (?:added|paid(?: me)?|gave me|credited) ($N) (?:in |of )?interest(?: (?:to|into|in|on) (?:my |the )?(\\p{L}+))$" to "received $1 interest in $2", "^(?:the |my )?bank (?:added|paid(?: me)?|gave me|credited) ($N) (?:in |of )?interest$" to "received $1 interest",
+        "\\bi(?:'ve| have) got ($N) (?:left )?on me\\b" to "i have $1 in cash", "^(?:oh )?(?:and )?(?:the |my |our )(nanny|maid|cook|driver|cleaner|babysitter|helper|gardener|tutor|teacher|guard|worker|plumber|electrician|barber|mechanic|painter|handyman) got ($N)" to "paid the $1 $2",
+        // When it comes back is not when it went.
+        "^(?:i )?(?:gave|sent|handed) (\\p{L}+) ($N)(.*?),? (?:and )?(?:he|she|they)(?:'?ll| will| said (?:he|she|they)(?:'?ll| will|'?d))? (?:return|pay|give)s? .*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|payday|next (?:week|month)|the weekend|(?:the )?month end)$" to "lent $1 $2$3", "^(?:i )?(?:gave|sent|handed) (\\p{L}+) ($N)(.*?),? (?:till|until|til) (?:the |next |this )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|payday|next (?:week|month)|the weekend|(?:the )?month end)$" to "lent $1 $2$3",
+        ",? (?:and )?(?:he|she|they)(?:'?ll| will| said (?:he|she|they)(?:'?ll| will|'?d))? (?:return|pay|give)s? (?:it|me)?(?: back| it back| me back)? ?(?:on |by |this |next )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|payday|next (?:week|month)|the weekend|(?:the )?month end)$" to "", " (?:till|until|til) (?:the |next |this )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|payday|next (?:week|month)|the weekend|(?:the )?month end)$" to "",
+        "^(?:i )?(?:settled up|squared up|settled|got even|got square) with (\\p{L}+),? ($N)" to "paid $1 back $2", "^(?:i )?(?:topped up|loaded|filled up|recharged) (?:my )?(bkash|nagad|rocket|upay|paypal|gcash|mpesa|wallet) with ($N) (?:in |of )?cash\\b.*$" to "moved $2 from cash to $1",
+        "^(?:we (?:had|got|ordered|shared) |had |shared )(.+?),? (?:and )?my (?:part|share|bit) (?:was|is|came to) ($N)$" to "$1 $2", "^(?:the |my )?(\\p{L}+) got ($N) (?:off|from|out of) me$" to "paid the $1 $2",
+        "($N) wallet$" to "$1 from my wallet", "\\b(split (?:it )?(?:three|four|five|six|3|4|5|6) ways),? (?:and )?(?:the )?(?:other|others)(?: (?:two|three|four|five|2|3|4|5))? (?:still )?owe me(?: back)?$" to "$1",
+        "\\b(?:twice|two times),? (?:there and back|both ways)\\b" to "there and back",
+        "^(?:my )?(\\p{L}+) cash ?-?out ($N) with (?:a )?($N) (?:charge|fee)$" to "withdrew $2 from $1 fee $3", "^(?:my )?(bkash|nagad|rocket|upay|paypal) cash ?-?out ($N)$" to "withdrew $2 from $1",
+        "\\bflexi ?load\\b|\\bflexi\\b" to "mobile recharge", "^(?:i )?smoked (?:\\d+|$HOW) (cigarettes?|cigs?) (?:for )?($N)$" to "$1 $2",
         // ---- other languages that live inside English ----
         "^(?:payday,? )?($N) (?:landed|came in|came|arrived|hit|dropped)(?: in| into)? (?:my |the )?(?:bank account|account|bank)" to "received $1 in the bank", "^(?:i |we )?took ($N) in cash$" to "earned $1 in cash",
         "\\b(?:suweldo|sahod|sweldo)(?: ko)?\\b" to "salary", "\\bpasok na\\b" to "came in", "\\bsa bank\\b" to "in the bank", "\\btapos\\b" to "then", "\\bpamasahe\\b" to "bus fare",
@@ -167,6 +180,7 @@ internal object Idioms {
         "^(.+?)(?: was| came to| cost)? ($N),? (?:and |plus )?(?:we |i )?(?:left|gave|tipped)(?: another)? ($N) (?:for|to) the (?:waiter|waitress|driver|server|barber|staff|rider|porter|guy|lady|cleaner|delivery \\p{L}+)$" to { g -> "${g[1]} ${(g[2].sum() + g[3].sum()).said()}" },
         "^(.+?) ($N) (?:plus|and|\\+) ($N) (?:for )?(?:the )?(?:insurance|delivery|service|shipping|tax|vat|booking fee|packing|packaging|handling|corkage)(?: fee| charge)?$" to { g -> "${g[1]} ${(g[2].sum() + g[3].sum()).said()}" },
         "^(\\d{1,2}|$HOW) ((?:\\p{L}+ )?(\\p{L}+?)e?s) (?:at|for) ($N)(?: dollars| bucks| caps)? (?:a|an|per|each) \\3$" to { g -> "${g[2]} ${(many(g[1]) * g[4].sum()).said()}" },
+        "^(.+?) ($N) (?:there|going|to go|one way),? (?:and|plus) ($N) (?:back|coming back|going back|returning|return)$" to { g -> "${g[1]} ${(g[2].sum() + g[3].sum()).said()}" },
         "\\bboth ways,? ($N) each(?: way)?" to { g -> (g[1].sum() * 2.toBigDecimal()).said() },
         "^(?:$HOW) of us (?:had|ate|got|shared) (.+?) (?:for|at) ($N),? (?:and )?i paid,? (?:and |so )?(?:the )?(?:other )?(?:two|three|four|five|others|\\d)?,? ?((?:\\p{L}+,? )+?and \\p{L}+),? (?:all )?owe me\\b.*$" to { g -> "${g[1]} ${g[2]} split with ${g[3]}" },
         "\\b(?:did|cut|fixed|washed|repaired|sewed|cleaned|groomed) ($HOW) ((?:\\p{L}+ )?\\p{L}+s)(?: (?:in|at) my \\p{L}+)? (?:at|for) ($N) each( cash| in cash)?" to { g -> "earned ${(many(g[1]) * g[3].sum()).said()}${g[4]} from ${g[2]}" },

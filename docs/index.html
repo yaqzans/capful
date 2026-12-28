@@ -1,28 +1,166 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Capful: say what you spent</title><meta name="description" content="A calm money app for Android. Type or say what you spent, and it is written down.">
-<link rel="icon" href="icon.svg"><style>
-*{box-sizing:border-box}body{margin:0;background:#E2E0DE;color:#1F1F1F;font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:680px;margin:0 auto;padding:40px 22px 72px}h1{font-size:40px;line-height:1.15;letter-spacing:-.02em;margin:18px 0 8px}h2{font-size:22px;margin:38px 0 6px}
-p,li{color:#3b3530}ul{padding-left:20px}li{margin:7px 0}a{color:#A83E16}.lead{font-size:20px}img{width:88px;height:88px;display:block}
-nav{display:flex;gap:20px;font-weight:600;margin-bottom:34px}footer{margin-top:52px;padding-top:18px;border-top:1px solid #C0AE9D;font-size:15px}
-@media(prefers-color-scheme:dark){body{background:#222125;color:#F1EDE9}p,li{color:#CBC5BF}a{color:#FB8351}footer{border-color:#434248}}
-</style></head><body><main>
-<nav><a href="./">Capful</a><a href="privacy.html">Privacy</a></nav>
-<img src="icon.svg" alt="Capful icon: three stacks of bottle caps">
-<h1>Capful</h1>
-<p class="lead">A calm money app for Android. You type or say what happened, like telling a friend, and it is written down.</p>
-<p>“Yesterday I spent 12 on lunch and 30 on a shirt, then lent Sam 20.” That is three things, on the right day, in the right place, and Sam still owes you 20.</p>
-<h2>What it does</h2>
-<ul>
-<li>Understands ordinary sentences: spending, income, loans, splitting a bill, moving money.</li>
-<li>Shows where your money is and where it went, in any currency.</li>
-<li>Keeps other people's money apart from yours.</li>
-<li>Has no ads and no account with us, and works without a connection.</li>
-</ul>
-<h2>Why it asks for Google sign-in</h2>
-<p>Only for the backup, and only if you want it. Capful then saves a backup file to your own Google Drive by itself, and on a new phone you sign in and carry on where you were. It can only see the files it made itself, never the rest of your Drive.</p>
-<p>How your data is handled is on the <a href="privacy.html">privacy page</a>.</p>
-<h2>Where to get it</h2>
-<p>Capful is still being made. It will be linked here when it is ready. All the code is <a href="https://github.com/yaqzans/capful">open on GitHub</a>.</p>
-<footer><a href="./">Capful</a> · <a href="privacy.html">Privacy</a> · Made by <a href="https://github.com/yaqzans">yaqzans</a></footer>
-</main></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Capful: tell it what you spent</title>
+<meta name="description" content="A free money app for Android. Write or say what you spent, the way you would tell a friend, and it is written down: how much, on what, from where, and who owes whom.">
+<meta property="og:title" content="Capful: tell it what you spent"><meta property="og:description" content="A free money app for Android that understands ordinary sentences."><meta property="og:image" content="https://yaqzans.github.io/capful/cover.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg"><link rel="preload" href="fonts/instrument.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Instrument;src:url(fonts/instrument.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{--case:#CDC7B8;--key:#ECE8DD;--low:#DDD8CB;--line:#BFB8A8;--text:#1F1C17;--dim:#4B463B;--touch:#C44E1A;--ontouch:#FFFBF5;--hero:#B8B1A2;--onhero:#1F1C17;--herodim:#3C372D;--edge:color-mix(in srgb,var(--key),var(--text) 24%)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--case);color:var(--text);font:500 18px/1.55 Instrument,system-ui,sans-serif;transition:background .35s,color .35s;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(46px,8.2vw,104px);line-height:.98;letter-spacing:-.045em;font-weight:500}h2{font-size:clamp(32px,4.6vw,54px);line-height:1.04;letter-spacing:-.035em;font-weight:500}h3{font-size:22px;letter-spacing:-.02em;font-weight:600}
+a{color:inherit}.dim{color:var(--dim)}
+/* keys: light, with a darker edge below that goes away when they are pressed */
+.k{display:inline-flex;align-items:center;justify-content:center;gap:10px;border:0;border-radius:14px;background:var(--key);color:var(--text);font:600 17px/1.2 Instrument,system-ui,sans-serif;padding:15px 22px 16px;text-decoration:none;cursor:pointer;box-shadow:0 4px 0 var(--edge);transition:transform .08s,box-shadow .08s,background .35s,color .35s}
+.k:hover{transform:translateY(1px);box-shadow:0 3px 0 var(--edge)}.k:active,.k[aria-pressed=true]{transform:translateY(4px);box-shadow:0 0 0 var(--edge)}
+.k.go{background:var(--touch);color:var(--ontouch);box-shadow:0 4px 0 color-mix(in srgb,var(--touch),#000 32%)}.k.go:active{box-shadow:none}
+.k.s{font-size:15px;padding:10px 14px 11px;border-radius:11px}
+:focus-visible{outline:3px solid var(--touch);outline-offset:3px}
+header{background:var(--hero);color:var(--onhero);transition:background .35s}
+nav{display:flex;align-items:center;gap:26px;padding:20px 0;font-size:16px}nav a{text-decoration:none}nav a:hover{text-decoration:underline;text-underline-offset:4px}nav .me{display:flex;align-items:center;gap:11px;font-weight:600;font-size:21px;letter-spacing:-.02em;margin-right:auto}nav img{width:36px;height:36px}
+.top{padding:46px 0 64px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.9fr);gap:56px;align-items:center}
+.top .say{font-size:21px;color:var(--herodim);max-width:33em;margin:24px 0 28px}.btns{display:flex;flex-wrap:wrap;gap:12px}.fine{font-size:15px;color:var(--herodim);margin-top:18px}
+.try{background:var(--case);border-radius:24px;padding:20px;color:var(--text);transition:background .35s}
+.try label{font-weight:600;display:block;margin:2px 4px 10px}
+.try input{width:100%;border:2px solid var(--line);border-radius:14px;background:var(--key);color:var(--text);font:500 18px/1.3 Instrument,system-ui,sans-serif;padding:16px}.try input:focus{border-color:var(--touch);outline:0}
+.out{min-height:226px;padding:10px 0 4px;display:grid;gap:7px;align-content:start}
+.row{display:flex;align-items:center;gap:13px;background:var(--key);border-radius:14px;padding:10px 14px 10px 11px;animation:in .28s cubic-bezier(.2,.8,.2,1)}@keyframes in{from{opacity:0;transform:translateY(14px)}}
+.row i{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center}.row i svg{width:21px;height:21px}.row b{display:block;font-weight:600;line-height:1.25}.row small{display:block;color:var(--dim);font-size:14px;line-height:1.3}.row span:last-child{margin-left:auto;font-weight:600;white-space:nowrap}
+.eg{display:flex;flex-wrap:wrap;gap:9px;padding-top:8px}.note{font-size:14px;color:var(--dim);margin:14px 4px 0}
+section{padding:92px 0}section.band{background:var(--low);transition:background .35s}
+.lead{max-width:38em;margin-top:18px;font-size:20px;color:var(--dim)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:64px;align-items:center}
+.mess{display:grid;gap:8px;margin-top:38px}.mess div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:var(--key);border-radius:14px;overflow:hidden}.mess span{padding:14px 20px}.mess em{font-style:normal}.mess span:first-child{background:var(--g);color:var(--i);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;position:relative}.mess span:first-child:after{content:"";position:absolute;right:-7px;top:50%;width:14px;height:14px;margin-top:-7px;background:var(--g);transform:rotate(45deg)}.mess span:last-child{display:flex;align-items:center;gap:12px;padding-left:26px}.mess i{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center}.mess i svg{width:17px;height:17px}
+.phone{display:block;width:100%;max-width:330px;margin:0 auto;border-radius:38px;border:9px solid var(--text);background:var(--text);overflow:hidden;aspect-ratio:9/19.5}.phone.film{aspect-ratio:auto}.phone.film video{height:auto;aspect-ratio:720/1520}.phone img,.phone video{display:block;width:100%;height:100%;object-fit:cover;border-radius:28px}
+.wheel{position:relative;max-width:430px;margin:0 auto;touch-action:none;user-select:none;cursor:grab}.wheel canvas{width:100%;display:block}.wheel .mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;line-height:1.15}.wheel .mid b{font-size:44px;letter-spacing:-.03em;font-weight:500}.wheel .mid span{font-weight:600}.wheel .mid small{color:var(--dim)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:44px}.card{background:var(--key);border-radius:22px;padding:26px 26px 0;overflow:hidden;transition:background .35s}.card p{color:var(--dim);margin:8px 0 22px;font-size:17px}.card img{display:block;width:100%;border-radius:18px 18px 0 0;height:330px;object-fit:cover;object-position:top}
+.looks{display:flex;flex-wrap:wrap;gap:11px;margin-top:30px}.looks .k{gap:9px}.dots{display:inline-flex}.dots i{width:15px;height:15px;border-radius:50%;margin-left:-5px;border:1.5px solid var(--key)}.dots i:first-child{margin:0}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:40px}.facts div{background:var(--key);border-radius:18px;padding:22px 24px}.facts p{color:var(--dim);font-size:17px;margin-top:5px}
+table{border-collapse:collapse;width:100%;margin-top:26px;background:var(--key);border-radius:18px;overflow:hidden}td{padding:13px 22px;border-top:1px solid var(--line);vertical-align:top}tr:first-child td{border:0}td:first-child{font-weight:600;width:34%}
+ol{margin:26px 0 0;padding:0;list-style:none;counter-reset:n;display:grid;gap:10px}ol li{counter-increment:n;background:var(--key);border-radius:16px;padding:16px 20px 16px 62px;position:relative}ol li:before{content:counter(n);position:absolute;left:14px;top:13px;width:34px;height:34px;border-radius:10px;background:var(--touch);color:var(--ontouch);display:grid;place-items:center;font-weight:600}
+.qa{display:grid;gap:9px}.qa p{max-width:86%;padding:14px 19px;border-radius:18px;font-weight:600}.qa p:nth-child(odd){justify-self:end;background:var(--touch);color:var(--ontouch);border-bottom-right-radius:5px}.qa p:nth-child(even){justify-self:start;background:var(--key);border-bottom-left-radius:5px;margin-bottom:12px}
+footer{padding:44px 0 60px;font-size:16px}footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px}footer span{margin-right:auto}
+@media(max-width:860px){.top,.two{grid-template-columns:minmax(0,1fr);gap:40px}.grid,.facts{grid-template-columns:minmax(0,1fr)}section{padding:64px 0}nav{gap:18px}nav .x{display:none}.mess div{grid-template-columns:minmax(0,1fr)}.top{padding:26px 0 48px}body{font-size:17px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style></head><body>
+<header><div class="wrap">
+<nav><a class="me" href="./"><img src="icon.svg" alt="">Capful</a><a class="x" href="#messy">Messy is fine</a><a class="x" href="#wheel">The wheel</a><a class="x" href="#looks">Looks</a><a href="privacy.html">Privacy</a><a href="https://github.com/yaqzans/capful">GitHub</a></nav>
+<div class="top"><div>
+<h1>Tell it what you spent.</h1>
+<p class="say">Capful is a money app for Android. You write a sentence or say it out loud, and it works out how much, on what, from where, and who owes whom.</p>
+<div class="btns"><a class="k go" href="https://github.com/yaqzans/capful/releases/latest/download/Capful.apk">Download for Android</a><a class="k" href="https://github.com/yaqzans/capful">Source code</a></div>
+<p class="fine">Free. <span id="size">5 MB</span>, Android 8 or newer. No ads, no account.</p>
+</div>
+<div class="try"><label for="say">Try it. Write what you spent.</label>
+<input id="say" autocomplete="off" autocapitalize="none" spellcheck="false" value="lunch 12, bus 2 and lent Sam 20">
+<div class="out" id="out" aria-live="polite"></div>
+<div class="eg" id="eg"></div>
+<p class="note">This box knows a few hundred words. The app knows about fifty thousand, plus your own places and people.</p></div>
+</div></div></header>
+
+<section id="messy"><div class="wrap"><h2>Spelling is optional.</h2>
+<p class="lead">Short forms, typos, missing spaces. These are real lines from the app's tests, and what it makes of them.</p>
+<div class="mess" id="mess"></div></div></section>
+
+<section class="band"><div class="wrap two"><div><h2>Half a minute of the real thing.</h2>
+<p class="lead">Recorded on a phone, nothing sped up. The money is made up and counted in bottle caps, which is what Capful uses until you pick a currency.</p></div>
+<div class="phone film"><video src="trailer.mp4" poster="shots/poster.webp" muted loop playsinline controls preload="metadata"></video></div></div></section>
+
+<section id="wheel"><div class="wrap two"><div><h2>So where did it go? Spin it.</h2>
+<p class="lead">Flick the wheel. It rolls for a while, ticks past every section, and tells you about the one it stops at. In the app it's your own month, and each section keeps its colour everywhere.</p></div>
+<div class="wheel" id="w"><canvas width="860" height="860" aria-label="A wheel with one month of spending. Drag to spin it."></canvas><div class="mid"><span id="wn"></span><b id="wa"></b><small id="ws"></small></div></div></div></section>
+
+<section class="band"><div class="wrap"><h2>The rest of it</h2>
+<div class="grid">
+<div class="card"><h3>Any day, back or ahead</h3><p>Drag the handle back and see what you had. Drag it ahead and see what will be left once the rent is paid.</p><img src="shots/home.webp" alt="The first page: a line of the month with a handle to drag" loading="lazy"></div>
+<div class="card"><h3>Paid for somebody else?</h3><p>“Burger 9 that Sam will pay for” is not your spending. It waits under Sam's name until it's back.</p><img src="shots/person.webp" alt="Sam's page with what is owed" loading="lazy"></div>
+<div class="card"><h3>Move it by dragging</h3><p>Cash, bank, savings, a wallet, gold in a drawer. Hold a block, drop it on another one, and the money moves.</p><img src="shots/money.webp" alt="Every place as a block, as big as what is in it" loading="lazy"></div>
+<div class="card"><h3>Or don't type at all</h3><p>Tap the amount, tap what it was for. The button says what it's about to do: “Save 12 for Food”.</p><img src="shots/entry.webp" alt="The number pad with sections above it" loading="lazy"></div>
+<div class="card"><h3>A report on your day</h3><p>Your week starts when you say it does, and the report comes on the day you pick. Friday is allowed.</p><img src="shots/week.webp" alt="The weekly report with a bar for each day" loading="lazy"></div>
+<div class="card"><h3>Your own sections</h3><p>Throw out Fun, add Pets, rename Bills. It learns from what you put where, and asks when it isn't sure.</p><img src="shots/sections.webp" alt="The list of sections" loading="lazy"></div>
+</div></div></section>
+
+<section id="ask"><div class="wrap two"><div><h2>Ask it, too.</h2>
+<p class="lead">It answers from what you wrote down, and from nothing else. Typing the question is enough, there's no page to look for.</p></div>
+<div class="qa"><p>who owes me money?</p><p>Sam owes you 40 caps</p><p>when did I last pay rent</p><p>Rent, 600 caps, on 1 December, 22 days ago</p><p>am I spending more than last month?</p><p>186 caps more than by this time last month: 852 now, 666 then</p></div></div></section>
+
+<section id="looks" class="band"><div class="wrap two"><div><h2>Eight looks. Try one on this page.</h2>
+<p class="lead">One for the day and one for the evening. Capful changes over by itself at seven, or stays put if you prefer.</p>
+<div class="looks" id="pal"></div></div>
+<div class="phone"><img id="look" src="shots/theme-saddle.webp" alt="The first page of Capful in the chosen look"></div></div></section>
+
+<section><div class="wrap"><h2>What stays on your phone</h2><div class="facts">
+<div><h3>No account and no server</h3><p>There is nothing to sign up for. What you write down is kept on the phone.</p></div>
+<div><h3>It understands offline</h3><p>Rules, word lists and one small network of 250 KB, all inside the app. No AI service is asked.</p></div>
+<div><h3>The backup is yours</h3><p>If you want one, sign in with Google once. The file goes to your own Drive, by itself, and a new phone carries on from it.</p></div>
+<div><h3>You can read the code</h3><p>All of it is <a href="https://github.com/yaqzans/capful">on GitHub</a> under the MIT licence. What happens to your data is on the <a href="privacy.html">privacy page</a>.</p></div>
+</div></div></section>
+
+<section id="get" class="band"><div class="wrap two"><div><h2>Put it on your phone</h2>
+<ol><li><a href="https://github.com/yaqzans/capful/releases/latest/download/Capful.apk">Download Capful.apk</a> on the phone and open it.</li><li>Android warns about apps from outside the Play Store. Allow it once.</li><li>Tick where you keep money, type what's there, and say your first sentence.</li></ol></div>
+<table><tr><td>Runs on</td><td>Android 8 or newer</td></tr><tr><td>Language</td><td>English, slang and typos included</td></tr><tr><td>Currency</td><td>Any, or bottle caps</td></tr><tr><td>Needs the internet</td><td>Only for the Drive backup. Speaking uses your phone's own speech service</td></tr><tr><td>Reads bank messages</td><td>Only if you switch it on, and only on the phone</td></tr><tr><td>Export</td><td>A spreadsheet or a backup file, whenever you like</td></tr><tr><td>Price</td><td>Nothing</td></tr></table></div></section>
+
+<footer><div class="wrap"><span>Capful, made by <a href="https://yaqzans.github.io/">yaqzan</a></span><a href="https://yaqzans.github.io/apps/">More apps</a><a href="https://github.com/yaqzans/capful">Source</a><a href="https://github.com/yaqzans/capful/issues">Something wrong?</a><a href="privacy.html">Privacy</a></div></footer>
+<script>
+const P=/*palettes*/[{"id":"saddle","name":"Saddle","night":false,"case":"#CDC7B8","key":"#ECE8DD","low":"#DDD8CB","line":"#AEA99B","text":"#1F1C17","dim":"#4B463B","touch":"#C44E1A","ontouch":"#FFFBF5","hero":"#B8B1A2","onhero":"#1F1C17","herodim":"#3C372D","good":"#1D6149","parts":["#C44E1A","#2F2B24","#E0935F","#5F584A","#96461F","#65341E","#B57950","#756E5E","#7F5802","#433F35","#7C3F36","#CC756B"],"inks":["#FFFBF5","#FFFBF5","#1F1C17","#FFFBF5","#FFFBF5","#FFFBF5","#1F1C17","#FFFBF5","#FFFBF5","#FFFBF5","#FFFBF5","#1F1C17"]},{"id":"hearth","name":"Hearth","night":false,"case":"#CAD4D4","key":"#E9EDED","low":"#DBE1E1","line":"#ADB5B6","text":"#28272C","dim":"#4C4E54","touch":"#DE7650","ontouch":"#2A0F05","hero":"#333237","onhero":"#F4F0EC","herodim":"#CBC5BF","good":"#1D6149","parts":["#DE7650","#753A23","#7EA5A4","#FFAD64","#606862","#B29952","#845822","#7B837D","#DF9187","#D8C169","#904D43","#FDB999"],"inks":["#2A0F05","#F4F0EC","#2A0F05","#2A0F05","#F4F0EC","#2A0F05","#F4F0EC","#2A0F05","#2A0F05","#2A0F05","#F4F0EC","#2A0F05"]},{"id":"dusk","name":"Dusk","night":false,"case":"#D0CFD2","key":"#ECECED","low":"#E0E0E1","line":"#B3B0B4","text":"#2C1F28","dim":"#574C5A","touch":"#F3A36B","ontouch":"#35180A","hero":"#554865","onhero":"#F8F4F0","herodim":"#D9CFDC","good":"#1D6149","parts":["#F3A36B","#351F1C","#974D40","#A08FB0","#D4675C","#B09254","#DB9095","#70411E","#D2B569","#785931","#C7846B","#D29A6A"],"inks":["#35180A","#F8F4F0","#F8F4F0","#35180A","#35180A","#35180A","#35180A","#F8F4F0","#35180A","#F8F4F0","#35180A","#35180A"]},{"id":"bone","name":"Bone","night":false,"case":"#DADADB","key":"#F1F1F1","low":"#E8E8E9","line":"#B6B6B6","text":"#121210","dim":"#504D4A","touch":"#121210","ontouch":"#F2F1EF","hero":"#D9D9DB","onhero":"#121210","herodim":"#454340","good":"#1D6149","parts":["#121210","#978F84","#4A362F","#5D5D5A","#2A221D","#726D5A","#A9A299","#494640","#838381","#555244","#3E2E28","#A39793"],"inks":["#F2F1EF","#121210","#F2F1EF","#F2F1EF","#F2F1EF","#F2F1EF","#121210","#F2F1EF","#121210","#F2F1EF","#F2F1EF","#121210"]},{"id":"saddle_night","name":"Saddle night","night":true,"case":"#1E1C18","key":"#32302A","low":"#38342B","line":"#4E4A40","text":"#F3F0E7","dim":"#BFB8A8","touch":"#DE6A2C","ontouch":"#200E03","hero":"#38342B","onhero":"#F5F2E9","herodim":"#CBC5B6","good":"#9BDDB8","parts":["#DE6A2C","#ECE8DD","#7C5407","#A39C8B","#EAB794","#E0935F","#887B6C","#BC8500","#C07E6C","#CFC9B9","#8B4535","#C2A45C"],"inks":["#200E03","#200E03","#F5F2E9","#200E03","#200E03","#200E03","#200E03","#200E03","#200E03","#200E03","#F5F2E9","#200E03"]},{"id":"hearth_night","name":"Hearth night","night":true,"case":"#222125","key":"#353439","low":"#333237","line":"#504F55","text":"#F1EDE9","dim":"#C0BBB7","touch":"#DE7650","ontouch":"#2A0F05","hero":"#333237","onhero":"#F4F0EC","herodim":"#CBC5BF","good":"#9BDDB8","parts":["#DE7650","#E9E2DA","#7EA5A4","#82502B","#FFAD64","#ADD4D3","#B29952","#6F8481","#EABBB2","#DDCB86","#DF9187","#D6B181"],"inks":["#2A0F05","#2A0F05","#2A0F05","#F4F0EC","#2A0F05","#2A0F05","#2A0F05","#2A0F05","#2A0F05","#2A0F05","#2A0F05","#2A0F05"]},{"id":"oxblood","name":"Oxblood","night":true,"case":"#270D0F","key":"#3F1E21","low":"#4E191E","line":"#603639","text":"#FBF0E5","dim":"#D2B2A9","touch":"#F0B96B","ontouch":"#301504","hero":"#4E191E","onhero":"#FCF3E9","herodim":"#E0C2B6","good":"#9BDDB8","parts":["#F0B96B","#A44A3B","#F8E6CD","#CF8386","#A9A163","#B67633","#726036","#E2AFAC","#DD9372","#E3CEAF","#AA7980","#996129"],"inks":["#301504","#FCF3E9","#301504","#301504","#301504","#301504","#FCF3E9","#301504","#301504","#301504","#301504","#FCF3E9"]},{"id":"night_market","name":"Night market","night":true,"case":"#191124","key":"#2E243F","low":"#2B2040","line":"#493E5C","text":"#F4EDF8","dim":"#B8AAC8","touch":"#FF8C4B","ontouch":"#2C1003","hero":"#2B2040","onhero":"#F6F0FA","herodim":"#C6B9D6","good":"#83DBAC","parts":["#FF8C4B","#2BA596","#F4ECF8","#83431F","#C0B1DB","#66D4C5","#9382BA","#F8BE96","#B4852C","#40695A","#A8592C","#CA9682"],"inks":["#2C1003","#2C1003","#2C1003","#F6F0FA","#2C1003","#2C1003","#2C1003","#2C1003","#2C1003","#F6F0FA","#F6F0FA","#2C1003"]}]/*end*/;
+const $=s=>document.querySelector(s);let now=P[0];
+const ICON={food:'M4 11h16a8 8 0 0 1-5 7.4V20H9v-1.600A8 8 0 0 1 4 11zM9 3v4M13 3v4',travel:'M6 4h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2v2h-2v-2H8v2H6v-2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4 11h16',shopping:'M6 8h12l1.500 12h-15zM9 8a3 3 0 0 1 6 0',bills:'M13 3 5 14h6l-1 7 8-11h-6z',health:'M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z',fun:'m12 3 2.700 5.800 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.8z',giving:'M12 20S4 15 4 9.500A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.500C20 15 12 20 12 20z',money:'M3 6h18v12H3zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z',person:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0z',move:'M4 8h13l-3-3M20 16H7l3 3',other:'M5 12h.01M12 12h.01M19 12h.01'};
+const SEC=['food','travel','shopping','bills','health','fun','giving','other'];
+const NAMES={food:'Food',travel:'Travel',shopping:'Shopping',bills:'Bills',health:'Health',fun:'Fun',giving:'Giving',other:'Other'};
+const ALL=[...SEC,'person','move','money'],paint=k=>{const i=Math.max(0,ALL.indexOf(k))%now.parts.length;return[now.parts[i],now.inks[i]]};
+const svg=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]||ICON.other}"/></svg>`;
+/* ---- a small cousin of what the app does ---- */
+const W={food:'lunch dinner breakfast brunch snack coffee latte tea juice water milk bread eggs cheese chicken beef fish rice pasta noodles pizza burger sandwich salad soup fries chocolate cookies cake icecream groceries fruit vegetables sushi tacos kebab curry restaurant takeaway bakery beer wine soda ramen dumplings steak bagel croissant pancakes doughnut smoothie',travel:'bus taxi cab uber train metro tram ferry flight ticket petrol gas diesel fuel parking toll bike scooter hotel hostel',shopping:'shirt shirts tshirt jeans shoes sneakers socks jacket dress hat coat headphones charger phone laptop book books notebook lamp chair towel shampoo soap mug backpack sunglasses umbrella',bills:'rent electricity internet wifi water insurance netflix spotify subscription mortgage laundry plumber council',health:'medicine doctor dentist pharmacy vitamins glasses gym haircut plasters physio',fun:'cinema movie concert museum game bowling festival theatre arcade karaoke',giving:'gift present donation charity flowers birthday'};
+const DICT={};for(const k in W)for(const w of W[k].split(' '))DICT[w]=k;
+const SHORT={meds:'medicine',med:'medicine',groc:'groceries',bfast:'breakfast',brekkie:'breakfast',dinr:'dinner',elec:'electricity',bday:'birthday',tix:'ticket',dr:'doctor',appt:'doctor',pd:'paid',lnt:'lent',frm:'from',yday:'yesterday',sbux:'coffee',tmrw:'tomorrow',veg:'vegetables',choc:'chocolate','wi-fi':'wifi',ice:'icecream'};
+const NUM={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,fifteen:15,twenty:20,thirty:30,forty:40,fifty:50,hundred:100};
+function dist(a,b){const d=[...Array(a.length+1)].map((_,i)=>[i]);for(let j=0;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++){d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]!=b[j-1]));if(i>1&&j>1&&a[i-1]==b[j-2]&&a[i-2]==b[j-1])d[i][j]=Math.min(d[i][j],d[i-2][j-2]+1)}return d[a.length][b.length]}
+function mend(w){const l=w.toLowerCase();if(SHORT[l])return SHORT[l];if(DICT[l]||l.length<4)return w;let best=null,m=l.length>=8?2:1;for(const k in DICT)if(k[0]==l[0]&&Math.abs(k.length-l.length)<=m){const s=dist(l,k);if(s<=m){best=k;m=s-1;if(m<0)break}}return best||w}
+const cap=s=>s&&s[0].toUpperCase()+s.slice(1);
+const STOP=new Set('i a an the my some on for in at of to with it was is and then plus spent paid bought got had cost from cash bank card visa today yesterday dollars bucks caps each that will pay back me him her by just also took ate new'.split(' '));
+function read(text){let t=' '+text.replace(/[’]/g,"'")+' ';t=t.replace(/([a-z]{4,})(\d)/gi,'$1 $2');const day=/\b(yesterday|yday)\b/i.test(t)?'Yesterday':'Today';
+ const parts=t.split(/,(?!\d)|;|\.(?=\s)|\bthen\b|\bplus\b|\band\b(?=[^,;]*\d)/i),out=[];
+ for(let p of parts){p=p.trim();if(!p)continue;let words=p.split(/\s+/).map(w=>w.replace(/[^\w'.-]/g,'')).filter(Boolean);
+  const nums=[],rest=[];words.forEach((w,i)=>{const n=/^\d+(\.\d+)?$/.test(w)?+w:NUM[w.toLowerCase()];if(n!=null&&!(w.toLowerCase()=='one'&&words.length>3))nums.push(n);else rest.push(mend(w))});
+  const low=' '+rest.join(' ').toLowerCase()+' ';const each=/ (each|apiece) /.test(low);
+  let who=(p.match(/\b(?:with|to|from|that|by|lent|gave|owe|for)\s+(?:my\s+)?([A-Z][a-z]+)\b/)||p.match(/\b(?:lent|lnt|owe)\s+([a-z]{3,})\b/i)||[])[1];if(who)who=cap(who.toLowerCase());
+  if(!nums.length){const k=rest.find(w=>DICT[w.toLowerCase()]);if(k)out.push({icon:DICT[k.toLowerCase()],name:cap(k),sub:'How much was it?',sum:'?'});continue}
+  let n=nums[nums.length-1];if(nums.length>1&&(each||nums[0]<=12&&/ at /.test(low)))n=nums[0]*nums[1];
+  const key=rest.map(w=>w.toLowerCase()).filter(w=>!STOP.has(w)&&w!=(who||'').toLowerCase());const known=key.filter(w=>DICT[w]);const k=known.length?DICT[known[known.length-1]]:'other';const name=cap((known.length?known:key).slice(0,3).join(' '))||'Something';
+  const pays=/ (will|gonna|is going to) (pay|repay|cover)| pays? (me )?back| reimburse/.test(low);
+  if(/ (lent|loaned|lnt) /.test(low)||(pays&&who))out.push({icon:'person',name:`${who||'Somebody'} owes you`,sub:known.length?`For ${name.toLowerCase()}. Not your spending`:'Not your spending',sum:n});
+  else if(/ (borrowed) | i owe /.test(low))out.push({icon:'person',name:`You owe ${who||'somebody'}`,sub:'Until you pay it back',sum:n});
+  else if(who&&/ (paid|gave|sent) me | paid back /.test(low))out.push({icon:'money',name:`${who} paid you back`,sub:day,sum:'+'+n});
+  else if(/ (salary|wages|refund|sold|tips|earned|payday|invoice) |got paid|got \d/.test(low+p.toLowerCase()))out.push({icon:'money',name:/salary|got paid|wages|payday/.test(low+p.toLowerCase())?'Salary':name=='Something'?'Came in':name,sub:'Came in',sum:'+'+n});
+  else if(/ (withdrew|moved|transfer|transferred|saved) /.test(low))out.push({icon:'move',name:/withdrew/.test(low)?'Bank to cash':/sav/.test(low)?'Bank to savings':'Moved',sub:'Still yours, so not spent',sum:n});
+  else if(/ split /.test(low)){out.push({icon:k,name,sub:'Your half',sum:n/2});out.push({icon:'person',name:`${who||'A friend'} owes you`,sub:'The other half',sum:n/2})}
+  else out.push({icon:k,name,sub:`${k=='other'?'Spent':NAMES[k]}, ${day.toLowerCase()}`,sum:n})}
+ return out}
+const f=n=>typeof n=='number'?(Math.round(n*100)/100).toString():n;let last='';
+function show(){const r=read($('#say').value),h=r.slice(0,4).map(e=>{const[g,i]=paint(e.icon);return`<div class="row"><i style="background:${g};color:${i}">${svg(e.icon)}</i><span><b></b><small></small></span><span>${f(e.sum)}</span></div>`}).join('');
+ if(h+JSON.stringify(r)==last)return;last=h+JSON.stringify(r);$('#out').innerHTML=h||'<p class="note">Write something with a number in it.</p>';[...document.querySelectorAll('#out .row')].forEach((n,i)=>{n.querySelector('b').textContent=r[i].name;n.querySelector('small').textContent=r[i].sub})}
+$('#say').addEventListener('input',show);
+['meds 9, restaraunt 40','3 shirts at 15 each','dinner 80 split with Maya','burger 9 that Sam will pay for','got paid 1800'].forEach(t=>{const b=document.createElement('button');b.className='k s';b.textContent=t;b.onclick=()=>{$('#say').value=t;show()};$('#eg').append(b)});
+const MESS=[['meds 12','Medicine, 12. Health','health'],['bday gft 4 mom 35','A birthday gift, 35. Giving','giving'],['3 tshrts 9 ea','T-shirts, 27','shopping'],['yday lunch 12','Lunch, 12, written down on yesterday','food'],['sam pd me bk 20','Sam paid back 20','person'],['tfr 200 to savings','200 moved from the bank to savings','move'],['shwarma6.5','Shawarma, 6.50. Food','food']];
+function mess(){$('#mess').innerHTML='';MESS.forEach(([a,b,k])=>{const d=document.createElement('div'),[g,i]=paint(k);d.style.setProperty('--g',g);d.style.setProperty('--i',i);d.innerHTML=`<span></span><span><i style="background:${g};color:${i}">${svg(k)}</i><em></em></span>`;d.children[0].textContent=a;d.querySelector('em').textContent=b;$('#mess').append(d)})}
+/* ---- the wheel ---- */
+const M=[['food',412],['bills',360],['shopping',188],['travel',131],['fun',96],['health',64]],T=M.reduce((a,b)=>a+b[1],0),cv=$('#w canvas'),g=cv.getContext('2d');let turn=0,v=0,held=null,on=-1,raf=0;
+const arc=(()=>{let a=0;return M.map(m=>{const s=a;a+=m[1]/T*360;return[s,a]})})();
+function draw(){const c=430,R=404,r=262;g.clearRect(0,0,860,860);g.beginPath();g.arc(c,c,420,0,7);g.fillStyle=now.key;g.fill();const p=((-turn%360)+360)%360,i=arc.findIndex(a=>p>=a[0]&&p<a[1]);
+ M.forEach((m,n)=>{const[s,e]=arc[n],o=n==i?R+8:R-14,q=x=>(x+turn-90)*Math.PI/180;g.beginPath();g.arc(c,c,o,q(s+.9),q(e-.9));g.arc(c,c,r,q(e-1.300),q(s+1.300),true);g.closePath();g.fillStyle=paint(m[0])[0];g.fill();
+  const a=q((s+e)/2),z=2.600,x=c+Math.cos(a)*335-12*z,y=c+Math.sin(a)*335-12*z;g.save();g.translate(x,y);g.scale(z,z);g.strokeStyle=paint(m[0])[1];g.lineWidth=2.200;g.lineCap=g.lineJoin='round';g.stroke(new Path2D(ICON[m[0]]));g.restore()});
+ g.fillStyle=now.text;g.beginPath();const k=Math.max(-1,Math.min(1,v/300))*13;g.moveTo(c-24,2);g.lineTo(c+24,2);g.lineTo(c+k,46);g.fill();
+ if(i!=on){on=i;$('#wn').textContent=NAMES[M[i][0]];$('#wa').textContent=M[i][1];$('#ws').textContent=Math.round(M[i][1]*100/T)+'% of it';if(navigator.vibrate&&Math.abs(v)>20)navigator.vibrate(4)}}
+const ang=e=>{const b=cv.getBoundingClientRect();return Math.atan2(e.clientY-b.top-b.height/2,e.clientX-b.left-b.width/2)*180/Math.PI};
+$('#w').addEventListener('pointerdown',e=>{cancelAnimationFrame(raf);v=0;held={a:ang(e),t:performance.now()};$('#w').setPointerCapture(e.pointerId)});
+$('#w').addEventListener('pointermove',e=>{if(!held)return;let d=ang(e)-held.a;if(d>180)d-=360;if(d<-180)d+=360;const t=performance.now();v=v*.6+d/Math.max(1,t-held.t)*1000*.4;turn+=d;held={a:ang(e),t};draw()});
+const roll=()=>{let t=performance.now();const step=n=>{const dt=Math.min(40,n-t)/1000;t=n;turn+=v*dt;v*=Math.exp(-dt*.62);if(Math.abs(v)<9){v=0;draw();return}draw();raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step)};
+const drop=()=>{if(!held)return;const idle=performance.now()-held.t>90;held=null;if(idle)v=0;v=Math.max(-1500,Math.min(1500,v*1.300));roll()};$('#w').addEventListener('pointerup',drop);$('#w').addEventListener('pointercancel',drop);
+/* ---- the looks ---- */
+function wear(p,quiet){now=p;const s=document.documentElement.style;for(const k of['case','key','low','line','text','dim','touch','ontouch','hero','onhero','herodim'])s.setProperty('--'+k,p[k]);document.documentElement.style.colorScheme=p.night?'dark':'light';on=-1;last='';draw();show();mess();if(!quiet)$('#look').src=`shots/theme-${p.id}.webp`;document.querySelectorAll('#pal .k').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id==p.id))}
+P.forEach(p=>{const b=document.createElement('button');b.className='k';b.dataset.id=p.id;b.innerHTML=`<span class="dots">${[p.hero,p.touch,p.parts[2],p.parts[3]].map(c=>`<i style="background:${c}"></i>`).join('')}</span>`;b.append(p.name);b.onclick=()=>wear(p);$('#pal').append(b)});
+wear(P[0],true);
+if(!matchMedia('(prefers-reduced-motion:reduce)').matches){const vid=$('video');new IntersectionObserver(e=>e[0].isIntersecting?vid.play().catch(()=>{}):vid.pause(),{threshold:.4}).observe(vid);new IntersectionObserver((e,o)=>{if(e[0].isIntersecting){v=760;roll();o.disconnect()}},{threshold:.6}).observe($('#w'))}
+</script></body></html>

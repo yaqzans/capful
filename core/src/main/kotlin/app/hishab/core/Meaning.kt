@@ -42,10 +42,28 @@ internal object Meaning {
     /** How common a word is in ordinary writing: 0 is the commonest. */
     fun rank(word: String): Int = atlas?.places?.get(word) ?: Int.MAX_VALUE
 
-    fun warmUp() { atlas }
+    /** Where a word lies on the map, as a direction of length one. */
+    fun point(word: String): FloatArray? {
+        val a = atlas ?: return null; val at = a.places[word] ?: return null
+        val long = a.lengths[at].takeIf { it > 0 } ?: return null
+        return FloatArray(a.size) { a.points[at * a.size + it] / long }
+    }
+
+    fun warmUp() { atlas; Roles.learned; Net.learned }
 
     /** What the word is probably for and how sure that is, or null when it isn't clear. */
     fun of(word: String, own: Map<String, Category>, enough: Double = SURE): Pair<Category, Double>? {
+        // A sentence is read a few times over, and looking around the whole map is the slow part of it.
+        val key = Triple(word, own.hashCode(), enough)
+        synchronized(asked) { if (asked.containsKey(key)) return asked[key] }
+        return look(word, own, enough).also { synchronized(asked) { asked[key] = it } }
+    }
+
+    private val asked = object : LinkedHashMap<Triple<String, Int, Double>, Pair<Category, Double>?>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Triple<String, Int, Double>, Pair<Category, Double>?>?) = size > 2_000
+    }
+
+    private fun look(word: String, own: Map<String, Category>, enough: Double): Pair<Category, Double>? {
         val a = atlas ?: return null
         val at = a.places[word] ?: a.places[word.removeSuffix("s")] ?: return null
         val mine = own.entries.mapNotNull { (w, c) -> a.places[w]?.let { it to c } }

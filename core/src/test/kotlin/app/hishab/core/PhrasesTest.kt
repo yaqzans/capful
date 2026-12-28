@@ -113,6 +113,8 @@ class PhrasesTest {
     }
 
     @Test fun everydayPhrases() = check("phrases.txt")
+    @Test fun whatTheOwnerSays() = here("phrases-yours.txt") { check("phrases-yours.txt") }
+    @Test fun typedInAHurry() = check("phrases-messy.txt")
     @Test fun typedByOthers() = check("phrases-typed.txt")
     @Test fun spokenByOthers() = check("phrases-spoken.txt")
     @Test fun phrasesNotUsedWhileBuilding() = check("phrases-exam.txt")
@@ -138,6 +140,9 @@ class PhrasesTest {
     @Test fun onceSealedTen() = atLeast(147) { check("phrases-exam10.txt") }
     @Test fun onceSealedEleven() = atLeast(146) { check("phrases-exam11.txt") }
     @Test fun onceSealedTwelve() = atLeast(149) { check("phrases-exam12.txt") }
+    /** 138 and 134 of 150 on the first try. */
+    @Test fun onceSealedFifteen() = atLeast(139) { check("phrases-exam15.txt") }
+    @Test fun onceSealedSixteen() = atLeast(138) { check("phrases-exam16.txt") }
 
     /** 127 of 150 on the first try; two thirds are odd foods, clothes, places and shops. */
     @Test fun onceSealedNine() = atLeast(150) { check("phrases-exam9.txt") }
@@ -164,3 +169,6 @@ internal fun atLeast(right: Int, check: () -> Unit) {
     println("EXAM $got, wanted $right")
     if (got < right) throw AssertionError(said)
 }
+
+/** The owner's own sentences are not in the public copy. There the tests about them have nothing to do. */
+internal fun here(file: String, test: () -> Unit) { org.junit.Assume.assumeTrue(PhrasesTest::class.java.getResource("/$file") != null); test() }

@@ -14,7 +14,17 @@ class Telling(private val parser: Parser, private val book: Book, private val to
     data class Told(val items: List<Item>, val counts: List<Pair<Long, Long>>, val ask: Talk.Waiting?, val lost: List<String>)
 
     /** Null when this is one ordinary message. */
-    fun hear(text: String): Told? = best(text)?.let { t ->
+    fun hear(text: String): Told? {
+        // "Shirt 600, pants 900 and biryani 250, Ammu will pay for the shirt"
+        val (who, what, rest) = Repaid.forOne(text) ?: return heard(text)
+        val t = heard(rest) ?: return heard(text)
+        val at = t.items.indexOfFirst { i -> i.entry.kind == Kind.EXPENSE && i.entry.note.lowercase().split(" ").any { it.trimEnd('s') == what.trimEnd('s') } }
+        if (at < 0) return heard(text)
+        val name = parser.everyone().find { it.equals(who, true) } ?: who
+        return t.copy(items = t.items.mapIndexed { i, x -> if (i == at) x.copy(entry = x.entry.backFrom(name).single()) else x })
+    }
+
+    private fun heard(text: String): Told? = best(text)?.let { t ->
         // Rides at a fair are fun, not travel.
         if (FAIR.containsMatchIn(text)) t.copy(items = t.items.map { i -> if (i.entry.category?.base == Category.TRANSPORT && "ride" in i.entry.note.lowercase()) i.copy(entry = i.entry.copy(category = book.now(Category.FUN))) else i }) else t
     }
@@ -27,8 +37,29 @@ class Telling(private val parser: Parser, private val book: Book, private val to
         val first = told(text, 0)
         if (!readings) return first
         val doubt = first?.let { doubt(it, text) } ?: 0.0
-        // Most stories are clear, and then nobody has to think twice.
-        if (first == null || doubt < 0.6) return first
+        // The network has read thousands of stories. It is asked about every one, and only not about those where something said
+        // later changes what came before.
+        if (byNet && SUM.findAll(text).count() > 1 && !TAKEN_BACK.containsMatchIn(text) && !LATER.containsMatchIn(text)) runCatching { Story(parser, book, today).read(parser.mended(text)) }.getOrNull()?.let { r ->
+            val told = Told(r.items.mapIndexed { i, x -> x.copy(entry = x.entry.copy(id = -(i + 1L))) }, r.counts, first?.ask?.takeIf { it is Talk.Waiting.Price }, emptyList())
+            if (first == null) {
+                // One message as far as the rules can see. If they read all of it, it is one.
+                val one = runCatching { parser.parse(text, today) }.getOrNull() as? ParseResult.Ok
+                val all = one != null && one.entries.map { it.amount }.sorted() == r.items.map { it.entry.amount }.sorted() && one.entries.all { it.note.split(" ").size <= 4 }
+                return if (!all && r.sure >= 0.7 && (one == null || one.entries.size < r.items.size || one.entries.any { it.note.split(" ").size > 4 }) && !WORKED.containsMatchIn(text)) told else null
+            }
+            // The same sums: the rules know better where they came from and whose they are, the network what they were for.
+            if (first.items.map { it.entry.amount }.sorted() == told.items.map { it.entry.amount }.sorted()) return first.copy(items = first.items.mapIndexed { n, x0 ->
+                // "Two days ago was my anniversary: roses 27, ..." is about all of them.
+                val x = if (first.items.all { it.daysAgo == 0 } && told.items.getOrNull(n)?.let { it.entry.amount == x0.entry.amount } == true) x0.copy(daysAgo = told.items[n].daysAgo) else x0
+                val same = told.items.filter { it.entry.amount == x.entry.amount && it.entry.kind == x.entry.kind }.map { it.entry }.singleOrNull()
+                val long = x.entry.note.lowercase().split(" ").filter { it.isNotEmpty() }; val short = same?.note?.lowercase()?.split(" ").orEmpty().filter { it.isNotEmpty() }
+                if (same == null || x.entry.kind != Kind.EXPENSE || long.size < 3 || short.isEmpty() || short.size >= long.size || !long.containsAll(short) || same.category == null) x else x.copy(entry = x.entry.copy(note = same.note, category = same.category))
+            })
+            val explains = unexplained(told, text) < unexplained(first, text)
+            if (r.sure >= 0.7 && (doubt >= 0.6 || explains || first.lost.isNotEmpty()) && doubt(told, text) <= doubt + 0.3) return told
+        }
+        if (first == null) return null
+        if (doubt < 0.6) return first
         val second = runCatching { told(text, SEARCH) }.getOrNull() ?: return first
         // It has to explain more of the sums, and may not lose anything or turn spending into income.
         val better = unexplained(second, text) < unexplained(first, text) || first.lost.size > second.lost.size
@@ -86,7 +117,11 @@ class Telling(private val parser: Parser, private val book: Book, private val to
         for (marked in pieces) {
             // Where the sentence began, so "all to bkash" is about that sentence when more follows.
             if (marked.startsWith(START)) sentence = items.size
-            val piece = marked.removePrefix(START)
+            val piece = marked.removePrefix(START).let { p ->
+                // "From the same account", "on it too": wherever the last thing was paid from.
+                val place = items.lastOrNull()?.entry?.let { it.toAccount ?: it.account }
+                if (place == null || !SAME_PLACE.containsMatchIn(p)) p else SAME_PLACE.replace(p, " with ${book.name(place)}")
+            }
             val came = items.lastOrNull { it.entry.kind == Kind.INCOME && it.entry.account != book.cash }?.entry
             DAY_OF.matchEntire(piece)?.let { topic = it.groupValues[1] }?.let { continue }
             val named = parser.dayOf(piece, today)
@@ -153,6 +188,8 @@ class Telling(private val parser: Parser, private val book: Book, private val to
             if (piece.startsWith("received tips") || STILL_OWES.containsMatchIn(piece) || OWN_TAX.containsMatchIn(piece)) { last = emptyList(); waiting = null; before = "" }
             // "a taxi for 7", "no it was 8": a correction is about the thing said last.
             if (last.size > 1 && FIXING.containsMatchIn(piece)) { last = last.takeLast(1); before = Talk.retold(last, book) }
+            // "How much was it?" is not answered by something new with a price of its own.
+            if (waiting is Talk.Waiting.Price && priced(piece) && piece.split(" ").size > 3 && (runCatching { parser.parse(piece, today) }.getOrNull() as? ParseResult.Ok)?.entries?.any { it.note.isNotBlank() || it.person != null } == true) { waiting = null; before = "" }
             when (val h = Talk(parser, book, last, waiting, today, emptyList(), before, recent).hear(piece.replace(IN_THE, "").replace(FROM_THERE, " ").trim().replace(TODAY, "").replace(OF_IT, "$1").trimEnd('.', '!', ' '))) {
                 // "Two days, two hospital visits" and "busy one" hold numbers, but no money.
                 // "22 for both, he owes me 11" says the same thing twice.
@@ -283,6 +320,11 @@ class Telling(private val parser: Parser, private val book: Book, private val to
     companion object {
         /** Off only to measure what reading a story in several ways is worth. */
         internal var readings = true
+        /** "Both on the visa", "split it with Sam", "he owes half": about more than one thing, or a part of it. */
+        private val LATER = Regex("\\b(?:both ways|each way|there and back|twice|each|half|halves|split\\w*|shar(?:e|ed|ing)|each of us|per person|will pay|pay me back|paying me back)\\b", RegexOption.IGNORE_CASE)
+        /** Sums that belong together in one purchase. */
+        private val WORKED = Regex("\\b(?:each|apiece|tip|tipped|discount|off|coupon|plus|minus|of it|of that|instead of|down from|change)\\b", RegexOption.IGNORE_CASE)
+        internal var byNet = System.getProperty("bynet") != "off"
 
         private val I = RegexOption.IGNORE_CASE
         private const val NUMBER = "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety|hundred|thousand"
@@ -314,6 +356,7 @@ class Telling(private val parser: Parser, private val book: Book, private val to
         private val FAIR = Regex("\\b(?:fun ?fair|fair|theme park|amusement park|carnival|circus)\\b", I)
         /** "500... I mean 5.00", "three hundred... joke, 13" */
         private val DOTS_FIXED = Regex("(?:\\p{Sc}?\\d[\\d.]*?|(?:$NUMBER)(?:[ -](?:$NUMBER))*)\\.{2,} ?(?:(?:i mean|no|wait|sorry|joke|jk|oops|actually)[, ]+)+(?:it was |only )?(\\p{Sc}?\\d[\\d.]*|(?:$NUMBER)\\b)", I)
+        private val SAME_PLACE = Regex(",? (?:also )?(?:from|with|on|out of|using) (?:the )?same (?:account|card|place|wallet|one)\\b|,? (?:on|with|from) it (?:too|as well|also)\\b", I)
         private const val STRONG_ONLY = 9
         private const val SEARCH = 5
         /** How much better the second reading has to be. */

@@ -90,7 +90,7 @@ data class HomeState(
 ) {
     val parser by lazy {
         Parser(
-            book, entries.filter { it.kind != Kind.HELD_OUT }.mapNotNull { it.person }.filter { it != Parser.FRIENDS }.distinctBy { it.lowercase() }, learned, Ledger.giftsTo(entries),
+            book, entries.filter { it.kind != Kind.HELD_OUT }.mapNotNull { it.person }.filter { it != Parser.FRIENDS }.plus(settings.added).distinctBy { it.lowercase() }, learned, Ledger.giftsTo(entries),
             creditors = summary.owes.map { it.first.lowercase() }.toSet(), prices = Habits.prices(entries), debtors = summary.owed.map { it.first.lowercase() }.toSet(),
             payer = Payer(book, entries, rules, summary.accounts, now),
         )
@@ -121,7 +121,7 @@ data class HomeState(
             return HomeState(
                 book, entries, learned, Ledger.summarize(entries, today, zone),
                 Ledger.suggestions(entries, now.toEpochMilli(), zone), today, zone,
-                settings, bills, Ledger.people(entries, now.toEpochMilli()),
+                settings, bills, (Ledger.people(entries, now.toEpochMilli()) + settings.added).distinctBy { it.lowercase() },
                 Habits.missed(entries, now.toEpochMilli(), zone, settings.no), Bills.spot(entries, bills, settings.no, today, zone), now.toEpochMilli(),
             )
         }
@@ -165,6 +165,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app), Actions {
     /** Set when the app was opened from a button that means "add something". */
     val adding = MutableStateFlow(false)
 
+    /** Opened from the notification with the weekly report. */
+    val week = MutableStateFlow(false)
+
     fun shared(text: String) = change {
         val added = store.addMessage(text)
         if (added != null) told(added) else typed.value = text.take(200)
@@ -173,8 +176,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app), Actions {
     fun setUp(setup: Setup) = change { store.setUp(setup) }
 
     /** Shows the receipt. It goes away by itself, unless it asks something. */
-    private suspend fun told(entries: List<Entry>, line: String? = null) {
-        store.chat.show(entries, line)
+    private suspend fun told(entries: List<Entry>, line: String? = null, byHand: Boolean = false) {
+        store.chat.show(entries, line, byHand)
         putAwayLater()
     }
 
@@ -183,7 +186,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app), Actions {
         val shown = store.chat.reply.value ?: return
         if (shown.ask != null) return
         putAway = viewModelScope.launch {
-            delay(if (shown.tone == Reply.Tone.DONE) 20_000 else 12_000)
+            delay(if (shown.byHand) 7_000 else if (shown.tone == Reply.Tone.DONE) 20_000 else 12_000)
             if (store.chat.reply.value == shown) store.chat.close()
         }
     }
@@ -191,7 +194,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app), Actions {
     override fun peek(state: HomeState, text: String) = store.chat.peek(state, text)
     override fun say(text: String, spoken: Boolean) = change { store.chat.say(text, spoken); putAwayLater() }
     override fun closeReply() { putAway?.cancel(); store.chat.close() }
-    override fun add(entries: List<Entry>, daysAgo: Int, every: Every?) = change { told(store.add(entries, daysAgo, every)) }
+    override fun add(entries: List<Entry>, daysAgo: Int, every: Every?) = change { told(store.add(entries, daysAgo, every), byHand = true) }
     override fun undo() = change { store.chat.undo() }
     override fun fix(old: Entry, new: Entry) = change { store.chat.learnFrom(old, new); store.fix(old, new); store.chat.fixed(new); putAwayLater() }
     override fun delete(entry: Entry) = change { store.delete(listOf(entry)); store.chat.gone(entry.id) }
@@ -248,10 +251,19 @@ class HomeViewModel(app: Application) : AndroidViewModel(app), Actions {
         told(Safe.with(getApplication(), store) { if (theirs) it.takeTheirs() else it.keepMine() })
     }
 
-    override fun leaveDrive() = drive {
+    override fun leaveDrive() = drive { signOut(); say.value = "Signed out. What is in your Drive stays there." }
+
+    override fun wipeDrive() = drive {
+        BackupJob.cancel(getApplication())
+        say.value = "Deleting it from your Drive…"
+        Safe.with(getApplication(), store) { it.wipe() }
+        signOut()
+        say.value = "Your backup is gone from Drive, and this phone is signed out"
+    }
+
+    private suspend fun signOut() {
         store.setting(Settings.DRIVE_ACCOUNT)?.let { Google.leave(getApplication(), it) }
-        listOf(Settings.DRIVE_ACCOUNT, Settings.DRIVE_ASKS, Settings.DRIVE_OTHER, Settings.DRIVE_SEEN, Settings.DRIVE_SUM).forEach { store.unset(it) }
-        say.value = "Signed out. What is in your Drive stays there."
+        listOf(Settings.DRIVE_ACCOUNT, Settings.DRIVE_ASKS, Settings.DRIVE_OTHER, Settings.DRIVE_SEEN, Settings.DRIVE_SUM, Settings.BACKED_UP, Settings.FAILING_SINCE).forEach { store.unset(it) }
     }
 
     private fun told(o: Safe.Outcome) {
@@ -339,15 +351,22 @@ class MainActivity : ComponentActivity() {
     /** Opened from the tile, the widget, the icon's menu, or by sharing a message. */
     private fun take(intent: Intent) {
         if (intent.action == ADD) home.adding.value = true
+        if (intent.action == WEEK) home.week.value = true
         if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT)?.let(home::shared)
         intent.action = Intent.ACTION_MAIN // Handled, so turning the phone does not do it again.
     }
 
-    companion object { const val ADD = "app.hishab.ADD" }
+    override fun onStop() {
+        super.onStop()
+        BackupJob.now(this)
+    }
+
+    companion object { const val ADD = "app.hishab.ADD"; const val WEEK = "app.hishab.WEEK" }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         DailyJob.schedule(this)
+        BackupJob.now(this)
         if (savedInstanceState == null) take(intent)
         val local = localCurrency(this)
         // The icon stays until there is something to show, so there is never an empty flash in between.
@@ -375,7 +394,7 @@ class MainActivity : ComponentActivity() {
             DisposableEffect(sounds) { onDispose(sounds::release) }
             val sound = (screen as? Screen.Ready)?.state?.settings?.sound ?: true
             val touch = LocalHapticFeedback.current
-            HishabTheme(theme, remember(sound, touch) { sounds.with(touch, sound) }) {
+            HishabTheme(theme, remember(sound, touch) { sounds.with(touch, sound) }, (screen as? Screen.Ready)?.state?.settings?.sizing ?: Sizing.NORMAL) {
                 LifecycleResumeEffect(model) {
                     model.refresh()
                     onPauseOrDispose {}
@@ -387,8 +406,9 @@ class MainActivity : ComponentActivity() {
                         AskForNotifications(model::refresh)
                         val typed by model.typed.collectAsStateWithLifecycle()
                         val adding by model.adding.collectAsStateWithLifecycle()
+                        val week by model.week.collectAsStateWithLifecycle()
                         val reply by model.reply.collectAsStateWithLifecycle()
-                        AppScreen(s.state, reply, model, local, typed, { model.typed.value = null }, adding = adding) { model.adding.value = false }
+                        AppScreen(s.state, reply, model, local, typed, { model.typed.value = null }, adding = adding, week = week, onWeek = { model.week.value = false }) { model.adding.value = false }
                     }
                 }
                 val google by model.google.collectAsStateWithLifecycle()

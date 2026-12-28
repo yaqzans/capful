@@ -1,5 +1,16 @@
 package app.hishab
 
+import androidx.compose.runtime.CompositionLocalProvider
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.Spacer
 import android.app.Activity
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -36,9 +47,7 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -108,6 +117,9 @@ interface Actions {
     /** Google's own screen comes up, once. From then on the backup looks after itself. */
     fun signIn()
     fun leaveDrive()
+
+    /** Takes every backup out of Drive and signs out, so that it doesn't come back by itself. */
+    fun wipeDrive()
     /** What is in Drive counts, or what is on this phone. */
     fun choose(theirs: Boolean)
     /** One copy, wherever the owner wants it. */
@@ -124,7 +136,7 @@ enum class Tab(val label: String, val icon: Int) {
 /** A screen on top of the three sections. */
 internal sealed interface Over {
     data class New(val mode: Mode = Mode.SPENT, val from: Long? = null) : Over
-    data class Fix(val id: Long, /** Straight to the number. */ val amount: Boolean = false) : Over
+    data class Fix(val id: Long, /** Straight to the number. */ val amount: Boolean = false, /** Straight to who pays it back. */ val back: Boolean = false) : Over
 
     /** Null picks for you. */
     data class Move(val from: Long? = null, val to: Long? = null) : Over
@@ -132,6 +144,14 @@ internal sealed interface Over {
     data class Place(val id: Long) : Over
     data object NewPlace : Over
     data class Person(val name: String) : Over
+    data object NewPerson : Over
+    data object Week : Over
+
+    /** What can be done here, and where. */
+    data object Guide : Over
+
+    /** The first look around. */
+    data object Tour : Over
 
     /** Null is someone new. */
     data class Give(val person: String?, val how: Deal? = null) : Over
@@ -151,23 +171,26 @@ internal sealed interface Over {
     data class Back(val month: java.time.YearMonth) : Over
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppScreen(
     state: HomeState, reply: Reply?, actions: Actions, local: String? = null,
-    typed: String? = null, onTyped: () -> Unit = {}, start: Tab = Tab.HOME, adding: Boolean = false, onAdding: () -> Unit = {},
+    typed: String? = null, onTyped: () -> Unit = {}, start: Tab = Tab.HOME, adding: Boolean = false, week: Boolean = false, onWeek: () -> Unit = {}, onAdding: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(start) }
     // The last one is on top. Going back takes it off.
-    var overs by remember { mutableStateOf(emptyList<Over>()) }
+    // Somebody new sees the tour at once, and not the home screen for a moment first.
+    var overs by remember { mutableStateOf(if ("tour" !in state.settings.no) listOf<Over>(Over.Tour) else emptyList()) }
     // Kept while the screen slides away, so it does not go blank.
-    var last by remember { mutableStateOf<Over?>(null) }
-    var depth by remember { mutableIntStateOf(0) }
+    var last by remember { mutableStateOf(overs.lastOrNull()) }
+    var depth by remember { mutableIntStateOf(overs.size) }
     fun open(what: Over) { last = what; overs = overs + what; depth = overs.size }
     val close: () -> Unit = { overs = overs.dropLast(1); overs.lastOrNull()?.let { last = it; depth = overs.size } }
     var looking by remember { mutableStateOf(Looking()) }
     fun look(at: Looking) { looking = at; open(Over.History) }
     val feel = LocalFeel.current
-    StatusIcons(if (overs.isEmpty()) colors.hero else colors.ground)
+    // Only the pages for writing something down have no coloured top.
+    StatusIcons(if (overs.lastOrNull().let { it is Over.Give || it is Over.NewPerson || it is Over.NewPot }) colors.ground else colors.hero)
 
     // The receipt is on the home screen, so that is where to look after something was written down.
     LaunchedEffect(reply?.at, reply?.entries?.map { it.id }) {
@@ -179,29 +202,44 @@ fun AppScreen(
         }
     }
     LaunchedEffect(typed) { if (typed != null) { overs = emptyList(); tab = Tab.HOME } }
+    LaunchedEffect(week) { if (week) { overs = emptyList(); open(Over.Week); onWeek() } }
     LaunchedEffect(adding) { if (adding) { overs = emptyList(); open(Over.New()); onAdding() } }
     BackHandler(tab != Tab.HOME && overs.isEmpty()) { tab = Tab.HOME }
+    val density = LocalDensity.current
+    val view = LocalView.current
+    // Someone who has the screen read aloud would not know where the tabs went.
+    val fold = remember(density) { Fold(with(density) { 24.dp.toPx() }) { view.context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled != true } }
+    LaunchedEffect(tab) { fold.away = false }
 
-    Box(Modifier.fillMaxSize().background(colors.ground)) {
+    // What was typed on a page is still there after going to another one and back.
+    val pages = rememberSaveableStateHolder()
+    val icons = remember(state.book) { state.book.kinds.map { it.icon } }
+    CompositionLocalProvider(LocalSectionIcons provides icons) { Box(Modifier.fillMaxSize().background(colors.ground)) {
         // While something covers them, the sections can't be touched or read aloud.
         Column(if (overs.isNotEmpty()) Modifier.clearAndSetSemantics {} else Modifier) {
             val places = rememberSaveableStateHolder()
             // Whatever scrolls up goes under this strip, not through the clock and the battery.
             Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(colors.hero).zIndex(1f))
             // The sections lie side by side: going to one on the right comes from the right.
-            AnimatedContent(tab, Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars), transitionSpec = {
+            AnimatedContent(tab, Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars).nestedScroll(fold), transitionSpec = {
                 val side = if (targetState.ordinal > initialState.ordinal) 1 else -1
                 (slideInHorizontally(tween(260, easing = Settle)) { side * it / 7 } + fadeIn(tween(170, 40))) togetherWith (slideOutHorizontally(tween(200, easing = Settle)) { -side * it / 10 } + fadeOut(tween(90))) using null
             }, label = "tab") { t ->
                 places.SaveableStateProvider(t.name) {
                     when (t) {
-                        Tab.HOME -> HomeTab(state, reply, actions, typed, onTyped, ::open, ::look) { tab = it }
-                        Tab.MONEY -> MoneyTab(state, ::open)
+                        Tab.HOME -> HomeTab(state, reply, actions, typed, onTyped, fold.away, ::open, ::look) { tab = it }
+                        Tab.MONEY -> MoneyTab(state, actions, ::open)
                         Tab.INSIGHTS -> InsightsTab(state, actions, ::open, ::look)
                     }
                 }
             }
-            NavBar(tab) { tab = it }
+            // The keyboard needs the room.
+            if (!WindowInsets.isImeVisible) {
+                // By hand and not with AnimatedVisibility: inside that, screen readers were told the tabs have no size.
+                val shown by animateFloatAsState(if (fold.away) 0f else 1f, tween(200, easing = Settle), label = "tabs")
+                if (shown > 0f) Box((if (shown < 1f) Modifier.clipToBounds() else Modifier).layout { m, c -> val p = m.measure(c); layout(p.width, (p.height * shown).roundToInt()) { p.place(0, 0) } }) { NavBar(tab) { tab = it } }
+                Spacer(Modifier.fillMaxWidth().background(colors.ground).windowInsetsBottomHeight(WindowInsets.navigationBars))
+            }
         }
         AnimatedVisibility(
             overs.isNotEmpty(), Modifier.pointerInput(Unit) {},
@@ -213,10 +251,15 @@ fun AppScreen(
                 val side = if ((targetState?.second ?: 0) >= (initialState?.second ?: 0)) 1 else -1
                 (slideInHorizontally(tween(260, easing = Settle)) { side * it / 6 } + fadeIn(tween(170, 40))) togetherWith (slideOutHorizontally(tween(200, easing = Settle)) { -side * it / 9 } + fadeOut(tween(90))) using null
             }, label = "page") { page ->
-                Box(Modifier.fillMaxSize().background(colors.ground)) { page?.let { (over, _) -> OverScreen(over, state, actions, local, looking, { looking = it }, ::open, close) { overs = emptyList(); tab = Tab.HOME } } }
+                Box(Modifier.fillMaxSize().background(colors.ground)) { page?.let { (over, deep) ->
+                    val key = "$deep $over"
+                    // Gone for good once it is closed, so the next one starts empty.
+                    LaunchedEffect(overs) { if (over !in overs) pages.removeState(key) }
+                    pages.SaveableStateProvider(key) { OverScreen(over, state, actions, local, looking, { looking = it }, ::open, close) { overs = emptyList(); tab = Tab.HOME } }
+                } }
             }
         }
-    }
+    } }
 }
 
 /** [home] closes everything, for after something was written down. */
@@ -224,15 +267,25 @@ fun AppScreen(
 private fun OverScreen(over: Over, state: HomeState, actions: Actions, local: String?, looking: Looking, onLook: (Looking) -> Unit, open: (Over) -> Unit, close: () -> Unit, home: () -> Unit) {
     fun save(entries: List<Entry>, daysAgo: Int = 0) { actions.add(entries, daysAgo); home() }
     when (over) {
-        is Over.New -> EntryScreen(state, mode = over.mode, from = over.from, onSave = ::save, onPerson = { open(Over.Give(null, it)) }, onClose = close)
+        is Over.New -> EntryScreen(state, mode = over.mode, from = over.from, onSave = ::save, onPerson = { open(Over.Give(null, it)) }, onSections = { open(Over.Sections) }, onClose = close)
         is Over.Fix -> state.entries.find { it.id == over.id }?.let { entry ->
-            FixScreen(state, entry, { actions.fix(entry, it); close() }, { actions.delete(entry); close() }, { actions.add(listOf(entry.again())); home() }, over.amount, close)
+            FixScreen(state, entry, { actions.fix(entry, it); close() }, { actions.delete(entry); close() }, { actions.add(listOf(entry.again())); home() }, over.amount, over.back, close)
         }
         is Over.Move -> MoveScreen(state, over, { save(it) }, { open(Over.New(Mode.MOVE, it)) }, close)
         Over.History -> HistoryScreen(state, looking, onLook, close, actions) { open(Over.Fix(it.id)) }
         is Over.Place -> state.book.accounts.find { it.id == over.id }?.let { PlaceScreen(state, it, actions, open, close) }
         Over.NewPlace -> NewPlaceScreen(state, { name, type, amount -> actions.addAccount(name, type, amount); close() }, close)
         is Over.Person -> PersonScreen(state, over.name, actions, open, close)
+        Over.Week -> WeekScreen(state, open, close)
+        Over.Guide -> GuideScreen(open, close)
+        Over.Tour -> TourScreen(state) { actions.turnDown("tour"); close() }
+        Over.NewPerson -> {
+            var name by rememberSaveable { mutableStateOf("") }
+            // Straight to their page: lending, borrowing and giving are there.
+            AskName("Who is it?", name, { name = it }, "Add them", close) {
+                val who = name.trim(); close(); actions.set(Settings.PEOPLE, (state.settings.added + who).distinctBy { it.lowercase() }.joinToString("\n")); open(Over.Person(who))
+            }
+        }
         is Over.Give -> GiveScreen(state, over.person, over.how, ::save, close)
         is Over.Pot -> state.book.pots.find { it.id == over.id }?.let { PotScreen(state, it, actions, close) }
         Over.NewPot -> NewPotScreen(state, { name, amount -> actions.addPot(name, amount); close() }, close)
@@ -260,16 +313,31 @@ private fun StatusIcons(ground: Color) {
     LaunchedEffect(dark) { (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = dark } }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Reading further down puts the tabs and the suggestions away. Going back up, even a little, brings them back. */
+private class Fold(private val enough: Float, private val allowed: () -> Boolean) : NestedScrollConnection {
+    var away by mutableStateOf(false)
+    private var gone = 0f
+
+    // Up counts for the finger alone: when everything fits on the screen nothing moves, and the tabs still have to come back.
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (available.y > 0) { gone = gone.coerceAtMost(0f) - available.y; if (gone < -enough / 2) away = false }
+        return Offset.Zero
+    }
+
+    // Down only counts when something really moved.
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (consumed.y < 0) { gone = gone.coerceAtLeast(0f) - consumed.y; if (gone > enough && allowed()) away = true }
+        return Offset.Zero
+    }
+}
+
 @Composable
 private fun NavBar(current: Tab, onPick: (Tab) -> Unit) {
-    // The keyboard needs the room.
-    if (WindowInsets.isImeVisible) return
     val roomy = roomy()
     // One mark that slides from tab to tab, and stretches a little on the way.
     val spot by animateFloatAsState(current.ordinal.toFloat(), spring(0.78f, Spring.StiffnessMediumLow), label = "spot")
-    val mark = colors.soft
-    Row(Modifier.background(colors.ground).navigationBarsPadding().fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).drawBehind {
+    val mark = colors.touch
+    Row(Modifier.background(colors.ground).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp).drawBehind {
         val gap = 4.dp.toPx(); val n = Tab.entries.size; val wide = (size.width - gap * (n - 1)) / n
         val stretch = abs(current.ordinal - spot).coerceAtMost(1f) * 14.dp.toPx()
         drawRoundRect(mark, Offset(spot * (wide + gap) - stretch / 2, 0f), Size(wide + stretch, size.height), CornerRadius(18.dp.toPx()))
@@ -277,11 +345,11 @@ private fun NavBar(current: Tab, onPick: (Tab) -> Unit) {
         Tab.entries.forEach { t ->
             val on = t == current
             Row(
-                Modifier.weight(1f).semantics { selected = on }.tap(give = 0.04f) { onPick(t) }.heightIn(min = 50.dp),
+                Modifier.weight(1f).semantics { selected = on }.tap(give = 0.04f) { onPick(t) }.heightIn(min = 46.dp),
                 Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
             ) {
-                if (roomy) Picture(t.icon, if (on) colors.accent else colors.dim, size = 21.dp)
-                Text(t.label, color = if (on) colors.accent else colors.dim, style = Type.small.copy(fontSize = 15.sp, fontWeight = Type.strong.fontWeight), maxLines = 1)
+                if (roomy) Picture(t.icon, if (on) colors.onTouch else colors.dim, size = 21.dp)
+                Text(t.label, color = if (on) colors.onTouch else colors.dim, style = Type.small.copy(fontSize = 15.sp, fontWeight = Type.strong.fontWeight), maxLines = 1)
             }
         }
     }

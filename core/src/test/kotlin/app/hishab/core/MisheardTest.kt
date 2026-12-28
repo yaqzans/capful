@@ -64,7 +64,7 @@ class MisheardTest {
             Took out 60 from the ATM > transfer 60 Bank to Cash
             My boss paid me 500 > income 500 Cash
             Dad sent me 200 to the bank > income 200 Bank
-            Put 50 into savings > transfer 50 Cash to Savings
+            Put 50 into savings > transfer 50 Bank to Savings
             Bobbred milk and eggs for 11 > expense 11 Food Cash
             I paid 90 for the internet from my bank account > expense 90 Bills Bank
             Got 300 for tutoring 100 in cash and the rest in the bank > income 100 Cash + income 200 Bank

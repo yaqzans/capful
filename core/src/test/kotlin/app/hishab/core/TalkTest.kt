@@ -210,6 +210,10 @@ class TalkTest {
 
     /** Whole conversations written by others. `nothing` means nothing is left in the books. */
     @Test fun talksByOthers() = talks("talks-exam.txt")
+
+    /** Paid now, and somebody pays it back later: said afterwards. */
+    @Test fun somebodyPaysItBack() = talks("talks-repaid.txt")
+    @Test fun whatTheOwnerSays() = here("talks-yours.txt") { talks("talks-yours.txt") }
     @Test fun talksByOthersAgain() = talks("talks-exam4.txt")
     @Test fun sealed() { val f = System.getProperty("sealed") ?: return; talks("$f/sealed-talks.txt") }
 
@@ -217,6 +221,9 @@ class TalkTest {
     @Test fun onceSealedTen() = atLeast(48) { talks("talks-exam10.txt") }
     @Test fun onceSealedEleven() = atLeast(45) { talks("talks-exam11.txt") }
     @Test fun onceSealedTwelve() = atLeast(48) { talks("talks-exam12.txt") }
+    /** 30 and 32 of 50 on the first try. */
+    @Test fun onceSealedFifteen() = atLeast(36) { talks("talks-exam15.txt") }
+    @Test fun onceSealedSixteen() = atLeast(39) { talks("talks-exam16.txt") }
     @Test fun onceSealedEight() = atLeast(45) { talks("talks-exam8.txt") }
 
     /** 62 of 90 on the first try. */

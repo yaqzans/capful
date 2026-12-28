@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -65,21 +63,21 @@ internal fun InsightsTab(state: HomeState, actions: Actions, open: (Over) -> Uni
             Column(Modifier.fillMaxWidth().background(colors.hero).statusBarsPadding().padding(top = 14.dp, bottom = 20.dp)) {
                 Text("Where it went", Modifier.padding(horizontal = Side).semantics { heading() }, colors.onHero, style = Type.title)
                 Text(
-                    if (m.kinds.isEmpty()) "Nothing spent in $name yet" else "${f(m.spent)} in $name" + if (m.kinds.size > 1) ". Turn it." else "",
+                    if (m.kinds.isEmpty()) "Nothing spent in $name yet" else "${f(m.spent)} in $name" + if (m.kinds.size > 1) ". Give it a spin." else "",
                     Modifier.padding(horizontal = Side), colors.heroDim, style = Type.small,
                 )
                 // Nothing yet: the wheel is there all the same, with everything that can be on it, to play with.
                 if (m.kinds.isEmpty()) {
                     val room = (LocalConfiguration.current.screenWidthDp - 2 * 44).coerceIn(200, 304)
                     val all = state.book.kinds
-                    Box(Modifier.fillMaxWidth().padding(top = 26.dp), Alignment.Center) { Wheel(all.map { it to 1L }, empty.coerceIn(all.indices), money.plain(0), "so far", room.dp) { empty = it } }
+                    Box(Modifier.fillMaxWidth().padding(top = 26.dp), Alignment.Center) { Wheel(all.map { it to 1L }, empty.coerceIn(all.indices), room.dp, { money.plain(0) to "so far" }) { empty = it } }
                     Text("Turn it to see what goes where", Modifier.fillMaxWidth().padding(start = Side, end = Side, top = 16.dp), colors.onHero, style = Type.strong, textAlign = TextAlign.Center)
                 }
                 if (m.kinds.isNotEmpty()) {
                     val (what, amount) = m.kinds[on]
                     val room = (LocalConfiguration.current.screenWidthDp - 2 * 44).coerceIn(200, 304)
                     Box(Modifier.fillMaxWidth().padding(top = 26.dp), Alignment.Center) {
-                        Wheel(m.kinds, on, if (hidden) "•••" else money.plain(amount), "${(amount * 100 + m.spent / 2) / m.spent.coerceAtLeast(1)}% of it", room.dp) { kind = it }
+                        Wheel(m.kinds, on, room.dp, { i -> m.kinds[i].second.let { a -> (if (hidden) "•••" else money.plain(a)) to "${(a * 100 + m.spent / 2) / m.spent.coerceAtLeast(1)}% of it" } }) { kind = it }
                     }
                     Text(kindCompared(m, before, current, what, ::f), Modifier.fillMaxWidth().padding(start = Side, end = Side, top = 16.dp), colors.onHero, style = Type.strong, textAlign = TextAlign.Center)
                 }
@@ -95,6 +93,17 @@ internal fun InsightsTab(state: HomeState, actions: Actions, open: (Over) -> Uni
         if (m.kinds.isNotEmpty()) item("most") {
             val (what, amount) = m.kinds[on]
             MostOf(state, m, what, amount, ::f) { onLook(Looking(month = m.month, kind = what, unsorted = what == null)) }
+        }
+        item("tip") { Tip(state, actions, "wheel", "Flick the wheel, or touch a part of it, to see what that went on.") }
+        item("week") {
+            val from = Week.startOf(state.today, state.settings.weekStart)
+            val (week, before) = remember(state.entries, from) { Week(state, from) to Week(state, from.minusWeeks(1)) }
+            Section("Your week", action = "Open the report" to { open(Over.Week) }) {
+                Column(Modifier.padding(horizontal = Side)) {
+                    Text(f(week.spent), style = Type.number)
+                    Text(state.sayWeek(week, before), color = colors.dim, style = Type.small)
+                }
+            }
         }
         item("know") { WorthKnowing(state, actions, open, onLook) }
         if (m.kinds.isNotEmpty() && m.kinds[on].first != null) item("less") { SpendLess(state, months, m.kinds[on].first!!, actions) }
@@ -169,7 +178,7 @@ private fun MostOf(state: HomeState, m: MonthView, kind: Category?, all: Long, f
     }
     Section("Most of ${kind?.label?.lowercase() ?: "the rest"}", action = "See all" to onAll) {
         Column(Modifier.padding(horizontal = Side), Arrangement.spacedBy(13.dp)) {
-            some.forEach { (name, times, sum) ->
+            some.forEachIndexed { i, (name, times, sum) ->
                 Column(Modifier.semantics(mergeDescendants = true) {}) {
                     Row(Modifier.padding(bottom = 7.dp), verticalAlignment = Alignment.Bottom) {
                         Row(Modifier.weight(1f).padding(end = 10.dp), verticalAlignment = Alignment.Bottom) {
@@ -178,7 +187,7 @@ private fun MostOf(state: HomeState, m: MonthView, kind: Category?, all: Long, f
                         }
                         Text(f(sum), style = Type.strong)
                     }
-                    Share(sum.toFloat() / (some.first().third).coerceAtLeast(1))
+                    Share(sum.toFloat() / (some.first().third).coerceAtLeast(1), color = if (i == 0) colors.touch else colors.heroBar)
                 }
             }
         }
@@ -220,9 +229,8 @@ private fun SpendLess(state: HomeState, months: List<MonthView>, kind: Category,
                     append(" a year.")
                 },
             )
-            Slider(
-                part, { val was = percent; part = it; if (it.roundToInt() / 5 * 5 != was) feel.tick() }, Modifier.fillMaxWidth().height(52.dp).semantics { contentDescription = "How much less, in percent" }, valueRange = 0f..50f,
-                colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent, inactiveTrackColor = colors.soft),
+            Handle(
+                part, { val was = percent; part = it; if (it.roundToInt() / 5 * 5 != was) feel.tick() }, Modifier.fillMaxWidth().height(52.dp).semantics { contentDescription = "How much less, in percent" }, 0f..50f
             )
             // A round number is easier to keep to.
             val most = (monthly * (100 - percent) / 100).let { m -> val step = money.one * if (m >= 1000 * money.one) 50 else if (m >= 100 * money.one) 10 else 1; maxOf(m / step * step, step) }

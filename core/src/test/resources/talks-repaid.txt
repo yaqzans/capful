@@ -1,0 +1,15 @@
+headphones 80 / sam will pay me back => L 80 ~ - sam
+headphones 80 / sam is paying me back for that => L 80 ~ - sam
+headphones 80 / it was for sam, he'll repay me => L 80 ~ - sam
+office chair 120 / work will reimburse me => L 120 ~ - work
+office chair 120 / I will get that back from work => L 120 ~ - work
+printer ink 32 / the company pays that back => L 32 ~ - company
+train 40 / I'll be repaid by Nina => L 40 ~ - nina
+bought a drill 60 / that's a loan to Omar => L 60 ~ - omar
+medicine 45 / Rafi owes me that => L 45 ~ - rafi
+groceries 50 / Maya will pay 20 of it back => E 30 ~ food groceries + L 20 ~ - maya
+lent sam 30 / he paid it back => L 30 ~ - sam + R 30 ~ - sam
+bought shoes 60 for Maya, she will repay / she paid me back 40 => L 60 ~ - maya + R 40 ~ - maya
+office chair 120 / work will reimburse me / work paid me back => L 120 ~ - work + R 120 ~ - work
+burger 300 / ammu will pay for it => L 300 ~ - ammu
+burger 300 / Ammu is paying for that / she gave me the 300 => L 300 ~ - ammu + R 300 ~ - ammu

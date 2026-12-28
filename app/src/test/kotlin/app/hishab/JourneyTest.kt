@@ -1,5 +1,8 @@
 package app.hishab
 
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.click
@@ -31,6 +34,16 @@ import org.robolectric.annotation.GraphicsMode
 class JourneyTest : Screens() {
     // ---- the text box ----
 
+    /** "Move all coffee to fun", and back again. */
+    @Test fun manyAtOnce() {
+        usualLife()
+        show()
+        fun coffee(kind: Category) = state().entries.count { it.note == "coffee" && it.category == kind }
+        val all = coffee(Category.FOOD)
+        say("move all coffee to fun"); picture("many"); waitFor("$all entries are in Fun now"); picture("many"); assertEquals(all, coffee(Category.FUN))
+        press("Close"); say("undo"); waitFor("Back to how it was"); assertEquals(all, coffee(Category.FOOD)); assertEquals(0, coffee(Category.FUN))
+    }
+
     @Test fun aSodaCan() {
         life(opening); show()
         say("bought a soda can for 5")
@@ -39,7 +52,7 @@ class JourneyTest : Screens() {
         latest().single().let { assertEquals(listOf(Kind.EXPENSE, 500L, 1L, Category.FOOD), listOf(it.kind, it.amount, it.account, it.category)) }
         tap("Undo")
         assertEquals(34_000L, balance(cash))
-        assertFalse(there("Written down"))
+        assertFalse(there("Saved"))
     }
 
     @Test fun salaryIsAskedAbout() {
@@ -93,7 +106,7 @@ class JourneyTest : Screens() {
         write("Yesterday I had lunch for 9 and took a taxi for 20, no wait it was 25. Today I bought milk for 3, then Sam gave me back 40 in cash and I put 100 in savings from the bank.")
         need("things"); picture("day-typing")
         press("Save")
-        need("things written down"); picture("day-saved")
+        need("things"); picture("day-saved")
         val new = latest(5)
         assertEquals(5, state().entries.size - opening.size)
         assertEquals(listOf(900L, 2_500L), new.filter { state().day(it) == today.minusDays(1) }.map { it.amount }.sorted())
@@ -142,7 +155,7 @@ class JourneyTest : Screens() {
     @Test fun addingUpOnThePad() {
         usualLife(); show()
         press("Number pad"); pad("12"); press("Add another amount"); pad("8"); press("Add another amount"); pad("5")
-        need("12 + 8 + 5"); picture("4-pad-sum"); tap("Food")
+        need("12 + 8 + 5"); picture("4-pad-sum"); tap("Food"); saveIt()
         assertEquals(25 * state().book.money.one, latest().first { it.kind == Kind.EXPENSE }.amount)
     }
 
@@ -221,8 +234,9 @@ class JourneyTest : Screens() {
 
     @Test fun startingFromNothing() {
         show()
-        tap("Bank"); tap("Next"); pad("50"); tap("Next"); pad("1200"); tap("Next"); tap("Cash")
+        tap("Count in bottle caps"); tap("Bank"); tap("Next"); pad("50"); tap("Next"); pad("1200"); tap("Next"); tap("Cash")
         assertEquals(125_000L, state().summary.total)
+        tapLast("Skip")
         tap("“coffee 5”"); press("Save")
         assertEquals(124_500L, state().summary.total)
         need("Coffee")
@@ -230,9 +244,9 @@ class JourneyTest : Screens() {
 
     @Test fun onlyCash() {
         show()
-        tap("Next"); pad("50"); tap("Done")
+        tap("Count in bottle caps"); tap("Next"); pad("50"); tap("Done")
         assertEquals(listOf("Cash"), state().book.accounts.map { it.name })
-        picture("home-only-cash")
+        tapLast("Skip"); picture("home-only-cash")
         say("got my salary 300") // nowhere else it could have gone
         assertEquals(35_000L, state().summary.total)
         assertFalse(there("Where did"))
@@ -242,9 +256,47 @@ class JourneyTest : Screens() {
 
     @Test fun fourTouchesForACoffee() {
         life(opening); show()
-        press("Number pad"); pad("5"); tapLast("Food")
+        press("Number pad"); pad("5"); tapLast("Food"); assertEquals("nothing is saved before Save", 0, state().entries.count { it.note.isEmpty() && it.amount == 500L && it.kind == Kind.EXPENSE }); need("for Food"); picture("5-entry-chosen"); saveIt(); picture("5-saved"); need("Saved")
         assertEquals(Category.FOOD to 500L, latest().single().let { it.category to it.amount })
-        need("Written down")
+        need("Saved")
+    }
+
+    /** Sections can be added right where they are picked, and what was typed is still there after it. */
+    @Test fun addingASectionWhileWritingSomethingDown() {
+        life(opening); show()
+        press("Number pad"); pad("250"); tapLast("Add or change"); need("Sections"); press("Back")
+        need("250"); tapLast("Fun"); need("for Fun"); saveIt()
+        assertEquals(Category.FUN to 25_000L, latest().single().let { it.category to it.amount })
+        // The next one starts empty.
+        press("Number pad"); need("Type how much"); press("Close")
+    }
+
+    /** Every section has a colour of its own, in every theme. */
+    @Test fun noTwoSectionsLookAlike() {
+        for (t in Theme.entries) {
+            val some = t.colors.shades.take(10).map { it.first }
+            assertTrue("$t has only ${some.size}", some.size >= 9); assertEquals("$t", some.size, some.distinct().size)
+        }
+    }
+
+    @Test fun theWeeklyReport() {
+        usualLife(mapOf(Settings.WEEK_START to "SUNDAY", Settings.REPORT_DAY to "FRIDAY")); show(tab = Tab.INSIGHTS)
+        find("Your week"); tapLast("Open the report"); need("This week"); need("10 January to 16 January"); need("What it went on"); picture("8-week")
+        tapLast("The week before"); need("Last week"); need("3 January to 9 January"); picture("8-week-before"); press("Back")
+        assertEquals(java.time.DayOfWeek.FRIDAY, state().settings.reportDay)
+    }
+
+    /** Somebody new sees every feature once, and never again unless they ask for it. */
+    @Test fun theTour() {
+        life(opening, settings = mapOf(Store.NO to "")); show()
+        for (n in 1..6) { need(listOf("Say what you spent", "Or tap it in", "Every day of the month", "Where it went", "Where it is, and who has it", "It looks after itself")[n - 1]); picture("0-tour-$n"); tapLast(if (n < 6) "Next" else "Start") }
+        need("You have"); assertTrue("tour" in state().settings.no); assertEquals("nothing is written down by it", opening.size, state().entries.size)
+    }
+
+    @Test fun hintsShowOnce() {
+        usualLife(mapOf(Store.NO to "tour")); show()
+        need("Drag the handle on the graph"); picture("1-home-hint"); tapLast("Got it"); assertFalse(there("Drag the handle on the graph"))
+        press("Settings"); tap("How it works"); need("Writing something down"); picture("7-guide"); press("Back")
     }
 
     @Test fun payFromSeveralPlacesByTouch() {
@@ -329,6 +381,42 @@ class JourneyTest : Screens() {
         settle(); picture("4-wheel-touched")
     }
 
+    private fun button(label: String) = compose.onAllNodes(androidx.compose.ui.test.hasContentDescription(label)).fetchSemanticsNodes().isNotEmpty()
+    private fun tabs() = compose.onAllNodesWithText("Insights").fetchSemanticsNodes().isNotEmpty()
+
+    /** Reading on leaves only the text box and the microphone down there. A little way back brings the rest. */
+    @Test fun theBottomGetsOutOfTheWay() {
+        usualLife(); show()
+        val list = compose.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0]
+        fun drag(by: Float) { list.performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, by / 10)); advanceEventTime(30) }; up() }; settle() }
+        assertTrue(tabs()); assertTrue(button("Hide suggestions"))
+        drag(-300f); picture("1-home-folded")
+        assertFalse("the tabs are still there", tabs()); assertFalse(button("Hide suggestions")); assertTrue(button("Say it")); need("Say or type it")
+        drag(90f); assertTrue("the tabs don't come back", tabs()); assertTrue(button("Hide suggestions"))
+    }
+
+    /** The arrow keeps the suggestions down until it is pressed again. While typing, what fits still shows. */
+    @Test fun theSuggestionsStayDown() {
+        usualLife(); show()
+        val before = compose.onAllNodesWithText("Bus 1.50").fetchSemanticsNodes().size; assertTrue(before > 0)
+        press("Hide suggestions"); picture("1-home-arrow")
+        assertTrue(compose.onAllNodesWithText("Bus 1.50").fetchSemanticsNodes().size < before); assertTrue(state().settings.offersDown); assertTrue(tabs())
+        write("bu"); assertTrue(there("Bus 1.50")); press("Clear")
+        press("Show suggestions"); assertEquals(before, compose.onAllNodesWithText("Bus 1.50").fetchSemanticsNodes().size)
+    }
+
+    /** Everything grows and shrinks together, and it is remembered. */
+    @Test fun pickingASize() {
+        life(opening); show()
+        press("Settings")
+        fun tall() = compose.onAllNodesWithText("What you pay with")[0].fetchSemanticsNode().size.height
+        val normal = tall(); picture("7-size-normal")
+        tapLast("Large"); val large = tall(); picture("7-size-large")
+        tapLast("Small"); val small = tall(); picture("7-size-small")
+        assertTrue("$small, $normal, $large", small < normal && normal < large)
+        assertEquals(Sizing.SMALL, state().settings.sizing)
+    }
+
     @Test fun pickingAPalette() {
         life(opening); show()
         press("Settings"); tapLast("Dark"); tapLast("Oxblood"); picture("7-look")
@@ -340,6 +428,37 @@ class JourneyTest : Screens() {
     }
 
     // ---- people ----
+
+    /** Paid now, and somebody pays it back later: by hand on the number pad, on the receipt, and on something from before. */
+    @Test fun gettingItBack() {
+        life(opening); show()
+        val before = balance(cash)
+        press("Number pad"); pad("300"); tapLast("I get it back"); picture("5-entry-back"); tapLast("Someone else"); write("Ammu"); tapLast("That's who")
+        need("Ammu pays me back"); tapLast("Food"); need("Ammu owes you"); saveIt()
+        latest()[0].let { assertEquals(Kind.LEND, it.kind); assertEquals("Ammu", it.person); assertEquals(30_000L, it.amount); assertEquals(Category.FOOD, it.category) }
+        assertEquals(before - 30_000, balance(cash)); assertEquals(0L, state().summary.todaySpending); assertEquals(30_000L, state().summary.owed.single().second)
+        press("Close")
+        // Right after writing something down.
+        say("printer ink 32"); tapLast("I get it back"); picture("5-receipt-back"); tapLast("Work")
+        latest()[0].let { assertEquals(Kind.LEND, it.kind); assertEquals("Work", it.person); assertEquals("printer ink", it.note.lowercase()) }
+        press("Close")
+        // And on something that is there already.
+        say("shampoo 25"); press("Close"); history()
+        compose.onAllNodes(hasText("Shampoo") and hasClickAction())[0].performClick(); settle()
+        tapLast("Do you get it back?"); picture("5-fix-back"); tapLast("Ammu"); tapLast("Save")
+        latest()[0].let { assertEquals(Kind.LEND, it.kind); assertEquals("Ammu", it.person) }
+        assertEquals(32_500L, state().summary.owed.first { it.first == "Ammu" }.second)
+    }
+
+    /** Somebody can be there before any money went back and forth, and is known by name from then on. */
+    @Test fun addingSomeone() {
+        life(opening); show()
+        tap("Money"); find("Add someone"); tapLast("Add someone"); write("Ammu"); tapLast("Add them"); need("Nothing between you"); picture("3-person-new"); press("Back")
+        assertEquals(listOf("Ammu"), state().settings.added); assertTrue("Ammu" in state().people)
+        tapLast("Home"); say("bought burger for 300 that ammu will pay for")
+        latest()[0].let { assertEquals(Kind.LEND, it.kind); assertEquals("Ammu", it.person); assertEquals(30_000L, it.amount); assertTrue(it.note, "burger" in it.note.lowercase()) }
+        assertEquals(0L, state().summary.todaySpending)
+    }
 
     @Test fun lendingAndGettingSomeBack() {
         life(opening); show()
