@@ -43,6 +43,11 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
             line(R.drawable.ic_day, "Your week", "A report on Insights, and as a notification on the day you pick.")
             line(R.drawable.ic_search, "Find something", "“coffee last week” in History.", last = true)
         }
+        Section("Asking it") {
+            line(R.drawable.ic_ask, "Type a question", "“Who owes me?”, “when did I last pay rent?”, “biggest thing this month?”")
+            line(R.drawable.ic_bars, "Compare", "“Am I spending more than last month?”, also with a word: “on food”.")
+            line(R.drawable.ic_swap, "Put many right at once", "“Move all pizza to eating out”. Say “undo” and they go back.", last = true)
+        }
         Section("Places and people") {
             line(R.drawable.ic_cash, "Move money", "On Money, hold a block and drag it onto another one.")
             line(R.drawable.ic_pencil, "The amount is wrong", "Touch the block, then “Fix the amount”.")

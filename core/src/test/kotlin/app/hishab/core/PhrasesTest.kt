@@ -142,6 +142,8 @@ class PhrasesTest {
     @Test fun onceSealedTwelve() = atLeast(149) { check("phrases-exam12.txt") }
     /** 138 and 134 of 150 on the first try. */
     @Test fun onceSealedFifteen() = atLeast(139) { check("phrases-exam15.txt") }
+    /** 140 of 150 on the first try. */
+    @Test fun onceSealedSeventeen() = atLeast(140) { check("phrases-exam17.txt") }
     @Test fun onceSealedSixteen() = atLeast(138) { check("phrases-exam16.txt") }
 
     /** 127 of 150 on the first try; two thirds are odd foods, clothes, places and shops. */

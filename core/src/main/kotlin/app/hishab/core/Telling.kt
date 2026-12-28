@@ -14,7 +14,8 @@ class Telling(private val parser: Parser, private val book: Book, private val to
     data class Told(val items: List<Item>, val counts: List<Pair<Long, Long>>, val ask: Talk.Waiting?, val lost: List<String>)
 
     /** Null when this is one ordinary message. */
-    fun hear(text: String): Told? {
+    fun hear(said: String): Told? {
+        val text = Idioms.noSums(said)
         // "Shirt 600, pants 900 and biryani 250, Ammu will pay for the shirt"
         val (who, what, rest) = Repaid.forOne(text) ?: return heard(text)
         val t = heard(rest) ?: return heard(text)
@@ -166,8 +167,11 @@ class Telling(private val parser: Parser, private val book: Book, private val to
                 last = last.map { e -> items.find { it.entry.id == e.id }?.entry ?: e }
                 if (asked is Talk.Waiting.Place && last.any { it.kind == Kind.INCOME }) { asked = null; waiting = null }
             }?.let { continue }
-            // "120 dinner, friends owe 80."
-            THEY_OWE.matchEntire(piece.trimEnd('.', '!'))?.let { m ->
+            // "120 dinner, friends owe 80.", and "two friends owe me 12 each"
+            THEY_OWE.matchEntire(EACH_OWES.replace(piece.trimEnd('.', '!')) { m ->
+                val n = "two three four five six seven eight nine".split(" ").indexOf(m.groupValues[1].lowercase()).let { i -> if (i >= 0) i + 2 else m.groupValues[1].toIntOrNull() ?: 1 }
+                "${m.groupValues[2].ifEmpty { "friends" }} owe me ${parser.amountIn(m.groupValues[3])?.let { book.money.toTyped(it.first * n) } ?: m.groupValues[3]}"
+            })?.let { m ->
                 val his = parser.amountIn(m.groupValues[2])?.first ?: return@let null
                 val at = last.lastOrNull()?.let { l -> items.indexOfFirst { it.entry.id == l.id } }?.takeIf { it >= 0 && items[it].entry.kind == Kind.EXPENSE && items[it].entry.amount > his } ?: return@let null
                 val old = items[at]
@@ -428,6 +432,7 @@ class Telling(private val parser: Parser, private val book: Book, private val to
         private val INTO = Regex("\\b(?:in|into|to)\\b", I)
         private val TIPS_ALONE = Regex("(^|[.,!?\\n] (?:and )?)tips (?:tonight |today |this shift )?(\\p{Sc}?\\d[\\d.]*)", I)
         /** "Dinner 120, friends owe 80": theirs is part of the bill. */
+        private val EACH_OWES = Regex("^(?:and |but |so )*(?:i paid(?: (?:it all|for (?:it|all|everyone)))?,? (?:and )?)?(two|three|four|five|six|seven|eight|nine|\\d) (?:of (?:my|the|them) ?)?(friends|others|guys|colleagues|flatmates|roommates)? ?(?:each )?owe me (\\p{Sc}?\\d[\\d.]*) each$", I)
         private val THEY_OWE = Regex("^(?:and |but |so )*(?:my |the )?(friends|others|the others|they|guys|everyone|everybody|the rest|colleagues|flatmates|roommates) (?:all |still )?owe(?:s)?(?: me)? (\\p{Sc}?\\d[\\d.]*)(?: of (?:it|that))?$", I)
         private val TIP_ENDS = Regex("\\b((?:i )?(?:tipped|left)(?: him| her| them)? (?:\\p{Sc}?\\d[\\d.]*|(?:$NUMBER))(?: dollars?| bucks?)?(?: tip)?),? and ", I)
         private val IT_CAME_TO = Regex("\\b(?:and )?(?:that|it) was (?:like |about |around )?(?=\\p{Sc}?\\d|(?:$NUMBER)\\b)", I)

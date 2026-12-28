@@ -97,7 +97,7 @@ class DayTest {
 
     /** 16 of 40 on the first try with the rules alone, and 30 of 40 on the next one, once the network read stories as well. */
     @Test fun onceSealedDaysFifteenAndSixteen() {
-        for ((n, least) in listOf(15 to 21, 16 to 30)) {
+        for ((n, least) in listOf(15 to 21, 16 to 30, 17 to 23)) {
             val (right, wrong) = check(javaClass.getResourceAsStream("/days-exam$n.txt")!!.bufferedReader().readLines().filter { "=>" in it }, "days-exam$n")
             println("EXAM $right")
             assertTrue(wrong, right >= least)

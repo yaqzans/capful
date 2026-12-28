@@ -63,6 +63,8 @@ internal fun HomeTab(state: HomeState, reply: Reply?, actions: Actions, typed: S
             item("top") { MonthTop(state, Block.LINE in on, { actions.set(Settings.HIDDEN, if (state.settings.hidden) "no" else "yes") }) { open(Over.Settings) } }
             if (state.entries.any { it.spending > 0 }) item("glance") { Glance(state) }
             if (state.entries.any { it.spending > 0 }) item("tip") { Tip(state, actions, "home", "Drag the handle on the graph to see any day, back or ahead.") }
+            // Later, when there is something to ask about.
+            item("tip.ask") { if ("tip.home" in state.settings.no && state.entries.size > 14) Tip(state, actions, "ask", "You can ask, too: “how much on food last week?” Just type it.", R.drawable.ic_ask) }
             item("notice") { TheOneNotice(state, actions, open, go, voice?.let { v -> { v.listenLong() } }) }
             val used = state.entries.any { it.kind != Kind.OPENING && it.kind != Kind.OLD_LOAN && it.kind != Kind.OLD_DEBT }
             if (!used) item("start") { Start(state) { example = it } }

@@ -17,6 +17,10 @@ internal object Idioms {
         "\\b(?:spotted|fronted) (?!(?:for|the|a|an|on|in|at|some|this|that|by)\\b)(\\p{L}+) (?=\\$?\\d)" to "lent $1 ", "\\b(?:yesterday too|too yesterday|also yesterday)\\b" to "yesterday",
         "^(?:the |my )?bank (?:added|paid(?: me)?|gave me|credited) ($N) (?:in |of )?interest(?: (?:to|into|in|on) (?:my |the )?(\\p{L}+))$" to "received $1 interest in $2", "^(?:the |my )?bank (?:added|paid(?: me)?|gave me|credited) ($N) (?:in |of )?interest$" to "received $1 interest",
         "\\bi(?:'ve| have) got ($N) (?:left )?on me\\b" to "i have $1 in cash", "^(?:oh )?(?:and )?(?:the |my |our )(nanny|maid|cook|driver|cleaner|babysitter|helper|gardener|tutor|teacher|guard|worker|plumber|electrician|barber|mechanic|painter|handyman) got ($N)" to "paid the $1 $2",
+        "^(yesterday |today |last night |this morning )?(?:i )?(?:returned|took back|sent back|brought back) (?:the |my |a |some |those |these )?(.+?),? (?:and )?(?:i )?(?:got )?($N) (?:was |were |got )?(?:refunded|back)(.*)$" to "$1received $3 refund for $2$4",
+        "^(.+?)(?: was| charged| cost| came to)? ($N),? (?:but |and )?(?:my |the )?(insurance|work|company|employer|school|health insurance) (?:pays|covers|will pay|will cover|refunds|reimburses|gives)(?: me)? ($N)(?: of it| of that)?(?: back)?$" to "$1 $2, $3 owes me $4",
+        // Somebody else buys it, so it is money in.
+        "^(?:the |my |a )?(?!(?:i|we|just|also|then|and)\\b)\\p{L}+(?: from \\p{L}+(?: \\p{L}+)?)? bought my (.+?) (?:for|at|off me for|from me for) ($N)" to "sold my $1 for $2",
         // When it comes back is not when it went.
         "^(?:i )?(?:gave|sent|handed) (\\p{L}+) ($N)(.*?),? (?:and )?(?:he|she|they)(?:'?ll| will| said (?:he|she|they)(?:'?ll| will|'?d))? (?:return|pay|give)s? .*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|payday|next (?:week|month)|the weekend|(?:the )?month end)$" to "lent $1 $2$3", "^(?:i )?(?:gave|sent|handed) (\\p{L}+) ($N)(.*?),? (?:till|until|til) (?:the |next |this )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|payday|next (?:week|month)|the weekend|(?:the )?month end)$" to "lent $1 $2$3",
         ",? (?:and )?(?:he|she|they)(?:'?ll| will| said (?:he|she|they)(?:'?ll| will|'?d))? (?:return|pay|give)s? (?:it|me)?(?: back| it back| me back)? ?(?:on |by |this |next )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|payday|next (?:week|month)|the weekend|(?:the )?month end)$" to "", " (?:till|until|til) (?:the |next |this )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|payday|next (?:week|month)|the weekend|(?:the )?month end)$" to "",
@@ -42,7 +46,7 @@ internal object Idioms {
         "\\b(?:\\d+|two|three|four|five|six) (pairs|packs|packets|plates|cups|bottles|cans|boxes|bags|bowls|kilos|kg|litres|liters|loaves|trays|jars|tins) of (?=.*\\d)(?!.*\\b(?:each|(?:a|an|per) (?:litre|liter|kilo|kg|pack|box|bag|bottle|pair|piece|dozen))\\b)" to "$1 of ",
         "($N)(?: split| shared)? between (?:me|us),? (?:and )?(?=\\p{L})" to "$1 split with ",
         "^received ($N) from (?:a |the |my )?(?:customer|client|buyer|neighbou?r) for (two|three|four|five|six|\\d+) (\\p{L}+)$" to "sold $3 $1", "^bank gave (?:me )?($N) interest" to "received $1 interest",
-        "\\b(?:a )?couple (?:of )?(?:1,?000|thousand|grand)\\b" to "2000", "\\b(?:a )?couple (?:of )?(?:100|hundred)\\b" to "200", "\\b(\\d{1,2}) (?:pounds?|quid|euros?) (\\d\\d)\\b" to "$1.$2", "\\b(\\p{L}+) (?:pounds?|quid|euros?) (?=(?:ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\\b)" to "$1 dollars ", "\\b(?:half a|a|one|two) dozen (?=\\p{L})(?!.*\\b(?:each|apiece|per)\\b)" to "",
+        "(?<!the )\\b(?:a )?couple (?:of )?(?:1,?000|thousand|grand)\\b" to "2000", "(?<!the )\\b(?:a )?couple (?:of )?(?:100|hundred)\\b" to "200", "\\b(\\d{1,2}) (?:pounds?|quid|euros?) (\\d\\d)\\b" to "$1.$2", "\\b(\\p{L}+) (?:pounds?|quid|euros?) (?=(?:ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\\b)" to "$1 dollars ", "\\b(?:half a|a|one|two) dozen (?=\\p{L})(?!.*\\b(?:each|apiece|per)\\b)" to "",
         "\\b(?:in )?(?:notes and coins|coins and notes|notes|coins)(?: and (?:notes|coins))? on me\\b" to "on me", "\\bfrom my pocket money\\b" to "from my pocket", "\\bprepaid meter\\b" to "electricity meter",
         "^(?:the )?(.+?) was ($N),? (?:and |but )?with (?:the |a )?tip,? (?:i paid|it was|it came to|paid|that's|we paid) ($N)$" to "$1 $3",
         "^(.+?),? ($N),? (?:and )?my (?:share|part|half|bit) (?:is|was|came to) ($N),? (?:and |but )?(\\p{L}+) (?:paid|covered)(?: it all| for it| it| everything| the lot| for everyone)?$" to "i owe $4 $3 for $1",
@@ -176,6 +180,10 @@ internal object Idioms {
 
     /** Sayings that take a little arithmetic. */
     private val WORKED: List<Pair<Regex, (List<String>) -> String>> = listOf<Pair<String, (List<String>) -> String>>(
+        // "Split an uber with Tom, 9 each": it was 18.
+        "^(?:i |we )?(?:split|shared|halved) (?:an?|the|some|our)? ?(.+?) (?:with|between me and) (?:my )?(\\p{L}+),? (?:it was |that'?s |so )?($N)(?: dollars| bucks)? (?:each|apiece|a piece|per person|a head)$" to { g -> "${g[1]} ${(g[3].sum() * 2.toBigDecimal()).said()} split with ${g[2]}" },
+        // "36, I paid, two friends owe me 12 each"
+        "(?:,? (?:and )?i paid(?: (?:it all|for (?:it|all|everyone|everybody)))?)?,? (?:and )?($HOW|\\d) (?:of (?:my|the) )?(?:friends|people|others|mates|colleagues|coworkers|cousins)(?: each)? (?:still )?owe me ($N)(?: dollars| bucks)?(?: each)?$" to { g -> ", friends owe me ${(if ("each" in g[0]) many(g[1]) * g[2].sum() else g[2].sum()).said()}" },
         "($HOW) adults?(?: tickets?)?(?: at| for)? ($N)(?: each)?,? (?:and |plus )?($HOW) (?:child|kid|children|kids|senior|student)s?(?: tickets?)?(?: at| for)? ($N)(?: each)?" to { g -> "tickets ${(many(g[1]) * g[2].sum() + many(g[3]) * g[4].sum()).said()}" },
         "^(.+?)(?: was| came to| cost)? ($N),? (?:and |plus )?(?:we |i )?(?:left|gave|tipped)(?: another)? ($N) (?:for|to) the (?:waiter|waitress|driver|server|barber|staff|rider|porter|guy|lady|cleaner|delivery \\p{L}+)$" to { g -> "${g[1]} ${(g[2].sum() + g[3].sum()).said()}" },
         "^(.+?) ($N) (?:plus|and|\\+) ($N) (?:for )?(?:the )?(?:insurance|delivery|service|shipping|tax|vat|booking fee|packing|packaging|handling|corkage)(?: fee| charge)?$" to { g -> "${g[1]} ${(g[2].sum() + g[3].sum()).said()}" },
@@ -194,8 +202,15 @@ internal object Idioms {
         "^(.*?) (?:was |were )?on me(?: today| tonight)?,? ($N) for me,? ((?:\\p{L}+,? )*and \\p{L}+),? (?:and )?they each owe me $N$" to { g -> "${g[1]} ${g[2]} split with ${g[3]}" },
     ).map { (a, b) -> Regex(a, I) to b }
 
+    private const val HOURS = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
+    private val HOUR = Regex("(?<=\\p{L}) at (?:$HOURS|noon|midnight)(?=,.*\\d| (?:this|in the|tonight)\\b.*\\d)", I)
+    private val PLOT = Regex("(?: (?:from|at|in|on|to|by|of))? ?\\b(?:plot|gate|platform|terminal|floor|seat|lane|unit|chapter|season|episode) (?:$HOURS|\\d{1,3})\\b(?=.*\\d)", I)
+
+    /** "Opened the shop at seven", "Nadia from plot six": numbers in words that are no sums. Taken out before anything is cut into pieces. */
+    fun noSums(text: String): String = PLOT.replace(HOUR.replace(text, ""), "")
+
     fun plain(line: String): String {
-        var s = line
+        var s = noSums(line)
         for ((from, to) in WORKED) s = from.replace(s) { m -> runCatching { to(m.groupValues) }.getOrDefault(m.value) }
         for ((from, to) in ALL) s = from.replace(s, to)
         return if (s == line) line else s.replace(Regex(" {2,}"), " ").trim(' ', ',')

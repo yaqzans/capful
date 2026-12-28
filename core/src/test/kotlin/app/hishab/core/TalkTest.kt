@@ -223,6 +223,8 @@ class TalkTest {
     @Test fun onceSealedTwelve() = atLeast(48) { talks("talks-exam12.txt") }
     /** 30 and 32 of 50 on the first try. */
     @Test fun onceSealedFifteen() = atLeast(36) { talks("talks-exam15.txt") }
+    /** 35 of 50 on the first try. */
+    @Test fun onceSealedSeventeen() = atLeast(35) { talks("talks-exam17.txt") }
     @Test fun onceSealedSixteen() = atLeast(39) { talks("talks-exam16.txt") }
     @Test fun onceSealedEight() = atLeast(45) { talks("talks-exam8.txt") }
 

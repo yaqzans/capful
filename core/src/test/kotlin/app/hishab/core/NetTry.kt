@@ -15,5 +15,13 @@ fun main(args: Array<String>) {
         Story.why = ""
         val r = runCatching { Story(parser, book, today).read(text) }
         println("   " + (r.getOrNull()?.items?.joinToString(" + ") { "${it.entry.kind} ${it.entry.amount / 100.0} ${book.name(it.entry.account)} ${it.entry.category?.name} ${it.entry.person ?: it.entry.note} @${it.daysAgo}" } ?: "nothing: ${Story.why} ${r.exceptionOrNull() ?: ""}"))
+        // What the app makes of it in the end.
+        fun say(e: Entry, ago: Int) = "${e.kind} ${e.amount / 100.0} ${book.name(e.account)}${e.toAccount?.let { ">" + book.name(it) } ?: ""} ${e.category?.name ?: "-"} ${e.person ?: ""} ${e.note}" + if (ago > 0) " @$ago" else ""
+        val told = Telling(parser, book, today).hear(text)
+        println("   APP " + (told?.let { t -> t.items.joinToString(" + ") { say(it.entry, it.daysAgo) } + t.counts + (if (t.lost.isEmpty()) "" else " LOST ${t.lost}") } ?: when (val h = Talk(parser, book, emptyList(), null, today).hear(text)) {
+            is Talk.Heard.Save -> h.result.entries.joinToString(" + ") { say(it, h.result.daysAgo) } + (h.ask?.let { " ASKS ${it.question}" } ?: "")
+            is Talk.Heard.Asks -> "ASKS ${h.ask.question}"
+            else -> h.toString().take(160)
+        }))
     }
 }
