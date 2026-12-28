@@ -1,0 +1,278 @@
+package app.hishab
+
+import app.hishab.core.Habits
+import app.hishab.core.Entry
+import app.hishab.core.Kind
+import app.hishab.core.MessageReader
+import app.hishab.core.ParseResult
+import app.hishab.core.Talk
+import app.hishab.core.Telling
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** What the app says back. */
+data class Reply(
+    val said: String,
+    val tone: Tone,
+    /** What is written down now because of it. */
+    val entries: List<Entry> = emptyList(),
+    /** One short sentence: why it chose an account, an answer, or what it didn't get. */
+    val line: String? = null,
+    val ask: Talk.Waiting? = null,
+    /** Named, but not one of their places yet. */
+    val missing: app.hishab.core.ParseResult.NewPlace? = null,
+    /** Tells two equal replies apart. */
+    val at: Long = 0,
+) {
+    enum class Tone {
+        /** Written down. */
+        DONE,
+
+        /** Nothing is written down yet, it needs an answer first. */
+        ASKED,
+
+        /** Not understood. Nothing was written down. */
+        LOST,
+
+        /** Only information. */
+        TOLD,
+    }
+}
+
+/**
+ * The conversation with the text box, the microphone and the notification. All three share it, so
+ * a question asked in one can be answered in another.
+ */
+class Chat(private val store: Store, private val now: () -> Long) {
+    /** What is on screen. Null when there is nothing to show. */
+    val reply = MutableStateFlow<Reply?>(null)
+
+    private val one = Mutex()
+    private val SECTION = Regex("(?:please |can you |could you )?(?:add|make|create|open|start|new)(?: me)?(?: a| an| another)?(?: new)? (?:(?:section|category|kind)(?: of spending)?(?: called| named| for|:)? (.+)|(\\p{L}+(?: \\p{L}+){0,2}) (?:section|category))", RegexOption.IGNORE_CASE)
+    private var last: List<Entry> = emptyList()
+    private var lastAt = 0L
+
+    /** The words the last entries came from. */
+    private var before = ""
+
+    /** What was written down before those, for "remove the bread". */
+    private var recent: List<Entry> = emptyList()
+
+    /** What the last change was made to, and what the receipt showed before it. */
+    private var changed: Pair<List<Entry>, List<Entry>>? = null
+    private var waiting: Talk.Waiting? = null
+    private var counted: List<Pair<Long, Long>> = emptyList()
+
+    /** The sentence that made an entry, for as long as the app is open: when it turns out to be something else, that way of saying it is learned. */
+    private val said = LinkedHashMap<Long, String>()
+
+    private fun remember(id: Long, text: String) { said[id] = text; if (said.size > 60) said.remove(said.keys.first()) }
+
+    /** The owner made something else of [old]: "that was a loan". */
+    suspend fun learnFrom(old: Entry, new: Entry) { if (old.kind != new.kind) said[old.id]?.let { store.learnShape(it, new.kind) } }
+
+    private fun talk(state: HomeState): Talk {
+        // After a while "no, 6" is about something else.
+        val fresh = now() - lastAt < REMEMBERED
+        return Talk(state.parser, state.book, if (fresh) last else emptyList(), waiting, state.today, if (fresh) counted else emptyList(), if (fresh) before else "", if (fresh) recent else emptyList())
+    }
+
+    /** A strange sentence may be misunderstood, but it may never close the app. */
+    private fun understand(state: HomeState, text: String, spoken: Boolean): Talk.Heard = try {
+        // An answer to an open question comes first. Otherwise it may be a whole day in one go.
+        val reply = if (waiting != null) talk(state).hear(text, spoken).takeIf { it is Talk.Heard.Change } else null
+        reply ?: Telling(state.parser, state.book, state.today).hear(text)?.let(Talk.Heard::Day) ?: talk(state).hear(text, spoken)
+    } catch (_: RuntimeException) {
+        Talk.Heard.Lost("I don't get that one. Try it in other words.")
+    }
+
+    /** What saying this would do, without doing it. Null for a question and for nothing at all. */
+    fun peek(state: HomeState, text: String): Talk.Heard? {
+        if (text.isBlank()) return null
+        message(state, text)?.let { return it }
+        if (waiting == null && state.answer(text) != null) return null
+        return understand(state, text, false)
+    }
+
+    private fun message(state: HomeState, text: String): Talk.Heard? {
+        if (!MessageReader.looksLikeOne(text)) return null
+        val read = state.reader.read(text) ?: return Talk.Heard.Lost("I can't read this message. Type the amount and what it was.")
+        return Talk.Heard.Save(ParseResult.Ok(listOf(read.entry)))
+    }
+
+    suspend fun say(text: String, spoken: Boolean = false): Reply? = one.withLock {
+        val state = store.state.first() ?: return Reply(text, Reply.Tone.LOST, line = "Open the app once to set it up.")
+        if (text.isBlank()) return null
+        SECTION.matchEntire(text.trim().trimEnd('.', '!'))?.let { m ->
+            val name = (m.groupValues[1] + m.groupValues[2]).trim()
+            val kind = store.addSection(name, app.hishab.core.Ready.signFor(name))
+            if (kind != null) return Reply(text, Reply.Tone.TOLD, line = "${kind.label} is there. " + (app.hishab.core.Ready.find(name)?.let { "It knows ${it.words.take(3).joinToString(", ")} and more." } ?: "Put something in it once, and it learns what belongs there."), at = now()).also { reply.value = it }
+        }
+        val answer = if (waiting == null && !MessageReader.looksLikeOne(text)) state.answer(text) else null
+        val next = if (answer != null) Reply(text, Reply.Tone.TOLD, line = answer) else act(state, text, message(state, text) ?: understand(state, text, spoken))
+        next.copy(at = now()).also { reply.value = it }
+    }
+
+    private suspend fun act(state: HomeState, text: String, heard: Talk.Heard): Reply {
+        val book = state.book
+        val were = last
+        fun done(entries: List<Entry>, line: String?, ask: Talk.Waiting?) = Reply(text, Reply.Tone.DONE, entries, line, ask).also { last = entries; lastAt = now(); waiting = ask; counted = emptyList(); changed = null; before = "" }
+        return when (heard) {
+            is Talk.Heard.Save -> {
+                val r = heard.result
+                val saved = store.add(r.entries, r.daysAgo, r.every, r.time)
+                saved.singleOrNull()?.let { remember(it.id, heard.said ?: text) }
+                done(saved, (if (heard.ask == null) aside(saved) else null) ?: r.why, heard.ask?.about(r.entries.zip(saved))).copy(missing = r.missing).also { before = heard.said ?: text; recent = (recent + were).takeLast(10) }
+            }
+            is Talk.Heard.Change -> {
+                val was = last
+                val kept = last.filter { e -> heard.old.none { it.id == e.id } }
+                val saved = store.replace(heard.old, heard.new, heard.daysAgo)
+                val from = heard.old.singleOrNull(); val to = saved.singleOrNull()
+                if (from != null && to != null) { learnFrom(from, to); said[from.id]?.let { remember(to.id, it) } }
+                recent = recent.filter { e -> heard.old.none { it.id == e.id } }
+                done(kept + saved, if (heard.ask != null) null else "Changed", heard.ask?.about(heard.new.zip(saved))).also { changed = heard.old to was; before = heard.said ?: Talk.retold(last, book) }
+            }
+            is Talk.Heard.Day -> {
+                val told = heard.told
+                val saved = store.addDays(told.items)
+                told.counts.forEach { (account, minor) -> store.count(account, minor) }
+                val lost = told.lost.takeIf { it.isNotEmpty() }?.joinToString(" and ") { "“$it”" }?.let { "I didn't get $it. Say that part again." }
+                val counted = told.counts.takeIf { it.isNotEmpty() }?.joinToString(". ") { (account, minor) -> "${book.name(account)} is ${book.money.format(minor)} now" }
+                done(saved, lost ?: counted, told.ask?.about(told.items.map { it.entry }.zip(saved)))
+            }
+            is Talk.Heard.Count -> {
+                heard.places.forEach { (account, minor) -> store.count(account, minor) }
+                counted = heard.places
+                last = emptyList()
+                lastAt = now()
+                waiting = null
+                Reply(text, Reply.Tone.TOLD, line = heard.places.joinToString(". ") { (account, minor) -> "${book.name(account)} is ${book.money.format(minor)} now" })
+            }
+            is Talk.Heard.Asks -> {
+                waiting = heard.ask
+                // A question about something that is already saved keeps showing it.
+                val about = (heard.ask as? Talk.Waiting.Share)?.let { last }.orEmpty()
+                Reply(text, if (about.isEmpty()) Reply.Tone.ASKED else Reply.Tone.DONE, about, ask = heard.ask)
+            }
+            is Talk.Heard.Rule -> {
+                store.always(heard.key, heard.account)
+                Reply(text, Reply.Tone.TOLD, line = "Okay, ${heard.label} always comes from ${book.name(heard.account)} now", ask = waiting)
+            }
+            // The open question stays open, so the same buttons still work.
+            is Talk.Heard.Lost -> Reply(text, Reply.Tone.LOST, line = heard.message, ask = waiting)
+            Talk.Heard.Undo, Talk.Heard.Back -> {
+                val before = changed.takeIf { heard == Talk.Heard.Back }
+                if (before != null && store.unchange(before.first)) return done(before.second, "Back to how it was", null)
+                val gone = last
+                store.undo(gone.map { it.id })
+                forget()
+                Reply(text, Reply.Tone.TOLD, line = "Taken back" + (gone.firstOrNull()?.let { ": ${it.title(book)}" } ?: ""))
+            }
+            Talk.Heard.Dropped -> {
+                val was = waiting
+                waiting = null
+                if (was is Talk.Waiting.Place || was is Talk.Waiting.Share || was is Talk.Waiting.When) Reply(text, Reply.Tone.DONE, last, "Left it in ${book.name(last.lastOrNull()?.account)}")
+                else Reply(text, Reply.Tone.TOLD, line = "Okay, nothing written down")
+            }
+        }
+    }
+
+    private suspend fun aside(saved: List<Entry>): String? {
+        val now = store.state.first() ?: return null
+        val monday = now.today.minusDays(now.today.dayOfWeek.value - 1L).atStartOfDay(now.zone).toInstant().toEpochMilli()
+        // Someone who set a limit wants to know this first.
+        saved.singleOrNull()?.takeIf { it.kind == Kind.EXPENSE }?.category?.let { kind ->
+            now.settings.limit(kind)?.let { most -> return Habits.limit(kind, most, now.months.lastOrNull()?.kinds?.find { it.first == kind }?.second ?: 0, now.book.money) }
+        }
+        return saved.singleOrNull()?.let { Habits.aside(it, now.entries, now.summary.owed, now.summary.owes, now.book.money, monday) }
+    }
+
+    /** The same question, about the entries as they were saved. */
+    private fun Talk.Waiting.about(pairs: List<Pair<Entry, Entry>>): Talk.Waiting {
+        val left = pairs.toMutableList()
+        fun saved(e: Entry): Entry = left.indexOfFirst { it.first == e }.takeIf { it >= 0 }?.let { left.removeAt(it).second } ?: e
+        return when (this) {
+            is Talk.Waiting.Place -> copy(entries = entries.map(::saved))
+            is Talk.Waiting.Share -> copy(entry = saved(entry))
+            is Talk.Waiting.When -> copy(entry = saved(entry))
+            else -> this
+        }
+    }
+
+    /** Written down in another way, by a button or the number pad. It shows the same receipt. */
+    suspend fun show(entries: List<Entry>, line: String? = null) = one.withLock {
+        last = entries
+        lastAt = now()
+        waiting = null
+        counted = emptyList()
+        reply.value = Reply("", Reply.Tone.DONE, entries, line, at = now())
+    }
+
+    /** Something on the receipt was changed by hand. */
+    suspend fun fixed(new: Entry) = one.withLock {
+        fun List<Entry>.with() = map { if (it.id == new.id) new else it }
+        last = last.with()
+        waiting = when (val w = waiting) {
+            // Picking the account by hand answers the question.
+            is Talk.Waiting.Place -> if (w.entries.any { it.id == new.id }) null else w
+            is Talk.Waiting.Share -> if (w.entry.id == new.id) null else w
+            else -> w
+        }
+        reply.value = reply.value?.takeIf { r -> r.entries.any { it.id == new.id } }?.let { it.copy(entries = it.entries.with(), ask = waiting, line = null) } ?: reply.value
+    }
+
+    suspend fun undo() = one.withLock {
+        store.undo()
+        forget()
+        reply.value = null
+    }
+
+    /** An entry was deleted somewhere else. */
+    suspend fun gone(id: Long) = one.withLock {
+        if (last.any { it.id == id }) forget()
+        if (reply.value?.entries.orEmpty().any { it.id == id }) reply.value = null
+    }
+
+    private fun forget() {
+        last = emptyList()
+        changed = null
+        before = ""
+        recent = emptyList()
+        waiting = null
+        counted = emptyList()
+    }
+
+    /** Puts the reply away. A question that nobody answered goes with it; what was saved stays. */
+    fun close() {
+        waiting = null
+        reply.value = null
+    }
+
+    private companion object {
+        const val REMEMBERED = 30L * 60 * 1000
+    }
+}
+
+/** What an entry is called in a list. */
+fun Entry.title(book: app.hishab.core.Book): String {
+    val named = note.replaceFirstChar { it.uppercase() }
+    return when (kind) {
+        Kind.EXPENSE -> named.ifEmpty { if (person != null) "Gave $person" else category?.label ?: "Something" }
+        Kind.INCOME -> named.ifEmpty { "Money in" }
+        Kind.TRANSFER -> "${book.name(account)} to ${book.name(toAccount)}"
+        Kind.LEND -> if (person == app.hishab.core.Parser.FRIENDS) "Friends owe you" else "Lent to $person"
+        Kind.REPAY -> "$person paid you back"
+        Kind.BORROW -> "Borrowed from $person"
+        Kind.PAY_BACK -> "Paid $person back"
+        Kind.OLD_DEBT -> "You owe $person"
+        Kind.OLD_LOAN -> "$person owes you"
+        Kind.GIVE_UP -> "$person won't pay back"
+        Kind.HELD_IN -> "Came in"
+        Kind.HELD_OUT -> if (person != null) "Paid $person" else "Paid out"
+        Kind.CORRECTION -> note
+        Kind.OPENING -> note.ifEmpty { "Started with" }
+    }
+}

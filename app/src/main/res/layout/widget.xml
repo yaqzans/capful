@@ -1,0 +1,21 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:gravity="center_vertical" android:padding="16dp" android:background="@drawable/widget_card">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <LinearLayout android:id="@+id/words" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/total" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="2,400"
+                android:textColor="@color/widget_ink" android:textSize="28sp" android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/today" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="12 spent today"
+                android:textColor="@color/widget_dim" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <ImageView android:id="@+id/add" android:layout_width="52dp" android:layout_height="52dp" android:padding="14dp"
+            android:background="@drawable/widget_add" android:src="@drawable/ic_plus" android:tint="@color/widget_on_touch" android:contentDescription="@string/add" />
+    </LinearLayout>
+    <ImageView android:id="@+id/line" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="12dp"
+        android:scaleType="fitXY" android:visibility="gone" android:importantForAccessibility="no" />
+    <LinearLayout android:id="@+id/chips" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp">
+        <TextView android:id="@+id/one" style="@style/Chip" />
+        <TextView android:id="@+id/two" style="@style/Chip" />
+        <TextView android:id="@+id/three" style="@style/Chip" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,344 @@
+package app.hishab
+
+import androidx.compose.foundation.text.TextAutoSize
+import app.hishab.core.Habits
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.hishab.core.Account
+import app.hishab.core.AccountType
+import app.hishab.core.Category
+import app.hishab.core.Entry
+import app.hishab.core.Kind
+import app.hishab.core.Parser
+import java.time.LocalDate
+import kotlin.math.abs
+
+internal enum class Mode(val label: String, val hint: String) {
+    SPENT("Spent", "What was it for?"),
+    GOT("Got", "Where did it come from?"),
+    MOVE("Move", ""),
+    LENT("Lent", "Who has it?"),
+}
+
+private class Choice(val label: String, val icon: Int? = null, val pick: () -> Unit)
+private enum class Open { PLACE, SHARE, TO, PLACES }
+
+/** Type an amount, touch a picture, done. For when tapping is easier than talking. */
+@Composable
+internal fun EntryScreen(state: HomeState, mode: Mode = Mode.SPENT, from: Long? = null, onSave: (List<Entry>, Int) -> Unit, onPerson: (Deal) -> Unit = {}, onClose: () -> Unit) {
+    val money = state.book.money
+    val accounts = state.book.accounts
+    var mode by rememberSaveable { mutableStateOf(mode) }
+    var text by rememberSaveable { mutableStateOf("") }
+    // Null until somebody picks one: then the usual place for that kind of thing is used.
+    var picked by rememberSaveable { mutableStateOf(from) }
+    var to by rememberSaveable { mutableStateOf<Long?>(null) }
+    var fee by rememberSaveable { mutableStateOf("") }
+    var typingFee by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf<Open?>(null) }
+    var naming by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var noting by rememberSaveable { mutableStateOf(false) }
+    var sharing by rememberSaveable { mutableIntStateOf(1) }
+    var day by rememberSaveable { mutableLongStateOf(state.today.toEpochDay()) }
+    var choosingDay by rememberSaveable { mutableStateOf(false) }
+    var nudge by rememberSaveable { mutableStateOf(false) }
+    // Paid from, or put in, several places at once: how much each.
+    val parts = remember { mutableStateMapOf<Long, String>() }
+    var part by remember { mutableStateOf<Long?>(null) }
+
+    val amount = money.parse(text) ?: 0
+    val account = picked ?: state.book.usual
+    BackHandler { if (naming) naming = false else if (open == Open.PLACES) { open = null; parts.clear(); part = null } else onClose() }
+    val share = if (mode == Mode.SPENT) amount / sharing * (sharing - 1) else 0
+    val placed = parts.values.sumOf { money.parse(it) ?: 0 }
+    val sorted = open == Open.PLACES
+    fun save(entry: Entry) {
+        if (amount <= 0) { nudge = true; return }
+        val e = entry.copy(note = note.trim().ifEmpty { entry.note })
+        val all = when {
+            // What isn't said stays in the first place.
+            sorted && placed in 1..amount -> {
+                val left = amount - placed
+                parts.mapNotNull { (id, t) -> ((money.parse(t) ?: 0) + if (id == account) left else 0).takeIf { it > 0 }?.let { e.copy(amount = it, account = id, picked = true) } }
+                    .let { some -> if (left > 0 && account !in parts) some + e.copy(amount = left, picked = true) else some }
+            }
+            share > 0 -> Parser.shared(e, share)
+            else -> listOf(e)
+        }
+        onSave(all, (state.today.toEpochDay() - day).toInt())
+    }
+    val byHand = picked != null
+    val choices = when (mode) {
+        Mode.SPENT -> state.book.kinds.map { c ->
+            Choice(c.label, c.icon) { save(Entry(Kind.EXPENSE, amount, if (byHand) account else state.parser.payFor(note, c, amount), category = c, picked = byHand)) }
+        }
+        Mode.GOT ->
+            listOf("Salary" to R.drawable.ic_cash, "Gift" to R.drawable.ic_giving, "Refund" to R.drawable.ic_shopping, "Other" to R.drawable.ic_other)
+                .map { (what, icon) -> Choice(what, icon) { save(Entry(Kind.INCOME, amount, account, note = if (what == "Other") "" else what.lowercase(), picked = byHand)) } } +
+                state.summary.owed.filter { it.first != Parser.FRIENDS }.take(3).map { (who, _) -> Choice(who) { save(Entry(Kind.REPAY, amount, account, person = who, picked = byHand)) } } +
+                Choice("Borrowed", R.drawable.ic_person_add) { if (amount > 0) naming = true else nudge = true }
+        Mode.LENT ->
+            listOf(Choice("New", R.drawable.ic_person_add) { if (amount > 0) naming = true else nudge = true }) +
+                (state.summary.owed.map { it.first } + state.people).distinctBy { it.lowercase() }.filter { it != Parser.FRIENDS }.take(7).map { who -> Choice(who) { save(Entry(Kind.LEND, amount, account, person = who, picked = byHand)) } }
+        Mode.MOVE -> emptyList()
+    }
+
+    if (naming) {
+        val lending = mode == Mode.LENT
+        AskName(if (lending) "Who are you lending to?" else "Who lent it to you?", name, { name = it }, "${if (lending) "Lend" else "Borrow"} ${money.format(amount)}", { naming = false }) {
+            save(Entry(if (lending) Kind.LEND else Kind.BORROW, amount, account, person = name.trim(), picked = byHand))
+        }
+        return
+    }
+
+    val short = short()
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(start = Side, end = Side, top = 6.dp, bottom = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val modes = if (accounts.size > 1) Mode.entries else Mode.entries - Mode.MOVE
+            Segments(modes.map { it.label }, modes.indexOf(mode), Modifier.weight(1f)) { mode = modes[it]; nudge = false; open = null; parts.clear(); part = null }
+            IconButton(R.drawable.ic_close, "Close", Modifier.offset(x = 10.dp), onClick = onClose)
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterHorizontally) {
+            TypedAmount(text, money, Modifier.padding(bottom = if (short) 2.dp else 8.dp))
+            when {
+                mode == Mode.MOVE -> MoveBetween(state, account, to ?: accounts.firstOrNull { it.id != account }?.id, open, { open = it }, { picked = it; if (to == it) to = null }, { to = it }, fee, typingFee) { typingFee = !typingFee }
+                sorted -> Sorting(state, amount, placed, parts, part ?: account) { part = it }
+                open == Open.PLACE -> PlaceChips(accounts, account, center = true) { picked = it.id; open = null }
+                open == Open.SHARE -> Chips(center = true) { (1..6).forEach { n -> Chip(if (n == 1) "Just me" else "$n of us", on = n == sharing) { sharing = n; open = null } } }
+                else -> Chips(center = true) {
+                    accounts.find { it.id == account }?.let { a -> Chip("${if (mode == Mode.GOT) "Into" else "From"} ${a.name}", a.type.icon, more = accounts.size > 1) { if (accounts.size > 1) open = Open.PLACE } }
+                    Chip(state.sayDay(LocalDate.ofEpochDay(day)), R.drawable.ic_day, more = true) { choosingDay = true }
+                    if (mode == Mode.SPENT) Chip(if (sharing == 1) "With friends" else "$sharing of us", R.drawable.ic_people, on = sharing > 1) { open = Open.SHARE }
+                    if ((mode == Mode.SPENT || mode == Mode.GOT) && accounts.size > 1 && amount > 0 && sharing == 1) Chip("Several places", R.drawable.ic_split) { open = Open.PLACES; part = account }
+                    if (mode != Mode.LENT && !noting) Chip("Note", R.drawable.ic_note) { noting = true }
+                }
+            }
+            if (noting && !sorted) NameField(note, "What was it?", Modifier.padding(top = 10.dp), long = 60) { note = it }
+            if (share > 0) Text("Your part ${money.format(amount - share)}, friends owe ${money.format(share)}", Modifier.padding(top = 10.dp), colors.dim, style = Type.small)
+        }
+        if (choices.isNotEmpty()) {
+            Text(
+                if (amount == 0L) (if (nudge) "Type how much first" else "How much?") else if (sorted && placed > amount) "That's ${money.format(placed - amount)} too much" else mode.hint,
+                Modifier.padding(bottom = if (short) 4.dp else 8.dp), if (nudge && amount == 0L || sorted && placed > amount) colors.bad else colors.dim, style = Type.small,
+            )
+            LazyVerticalGrid(
+                GridCells.Fixed(4), Modifier.height(if (short) 124.dp else 168.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { items(choices) { Kind(it, ready = amount > 0 && !(sorted && placed > amount), short) } }
+        }
+        Pad(if (typingFee) fee else if (sorted) parts[part ?: account].orEmpty() else text, money, Modifier.padding(top = if (short) 4.dp else 8.dp).height(if (short) 172.dp else 240.dp)) {
+            if (typingFee) fee = it else if (sorted) parts[part ?: account] = it else text = it
+            nudge = false
+        }
+        if (mode == Mode.MOVE) {
+            val target = to ?: accounts.firstOrNull { it.id != account }?.id
+            BigButton("Move it", Modifier.padding(top = 12.dp), amount > 0 && target != null) { save(Entry(Kind.TRANSFER, amount, account, toAccount = target, fee = money.parse(fee) ?: 0, picked = true)) }
+        }
+    }
+    if (choosingDay) PickDay(LocalDate.ofEpochDay(day), { it <= state.today }, { choosingDay = false }) { day = it.toEpochDay(); choosingDay = false }
+}
+
+@Composable
+private fun MoveBetween(state: HomeState, from: Long, to: Long?, open: Open?, onOpen: (Open?) -> Unit, onFrom: (Long) -> Unit, onTo: (Long) -> Unit, fee: String, typingFee: Boolean, onFee: () -> Unit) {
+    val accounts = state.book.accounts
+    val money = state.book.money
+    fun named(id: Long?) = accounts.find { it.id == id }
+    when (open) {
+        Open.PLACE -> PlaceChips(accounts, from, center = true) { onFrom(it.id); onOpen(null) }
+        Open.TO -> PlaceChips(accounts.filter { it.id != from }, to, center = true) { onTo(it.id); onOpen(null) }
+        else -> Chips(center = true) {
+            named(from)?.let { Chip("From ${it.name}", it.type.icon, more = true) { onOpen(Open.PLACE) } }
+            named(to)?.let { Chip("To ${it.name}", it.type.icon, more = true) { onOpen(Open.TO) } }
+            val cost = money.parse(fee) ?: 0
+            Chip(if (typingFee) "Fee ${money.format(cost)}. Done?" else if (cost > 0) "Fee ${money.format(cost)}" else "Add a fee", R.drawable.ic_bills, on = typingFee, onClick = onFee)
+        }
+    }
+}
+
+/** One sum over several places. Touch a place, type its part; the rest goes to the usual one. */
+@Composable
+private fun Sorting(state: HomeState, amount: Long, placed: Long, parts: Map<Long, String>, active: Long, onPick: (Long) -> Unit) {
+    val money = state.book.money
+    Column(Modifier.fillMaxWidth()) {
+        state.book.accounts.filter { it.type != AccountType.CREDIT }.forEach { a ->
+            val on = a.id == active
+            Row(
+                Modifier.fillMaxWidth().tap(give = 0.01f) { onPick(a.id) }.background(if (on) colors.soft else colors.ground, ControlShape).heightIn(min = 44.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Picture(a.type.icon, colors.accent, size = 20.dp)
+                Text(a.name, Modifier.weight(1f).padding(start = 12.dp), style = Type.strong)
+                val typed = parts[a.id].orEmpty()
+                Text(if (typed.isEmpty()) "0" else money.typed(typed), color = if (typed.isEmpty()) colors.dim else colors.text, style = Type.strong)
+            }
+        }
+        val left = amount - placed
+        if (left > 0) Text("${money.format(left)} left. It goes to ${state.book.name(state.book.usual)} if you leave it.", Modifier.padding(top = 6.dp, start = 12.dp), colors.dim, style = Type.small)
+    }
+}
+
+/** Faint until there is an amount to put in it. */
+@Composable
+private fun Kind(choice: Choice, ready: Boolean, short: Boolean) {
+    val light by animateFloatAsState(if (ready) 1f else 0.45f, tween(160), label = "ready")
+    Column(
+        Modifier.tap(give = 0.05f, onClick = choice.pick).fillMaxWidth().height(if (short) 58.dp else 80.dp).alpha(light).background(colors.soft, ControlShape),
+        Arrangement.Center, Alignment.CenterHorizontally,
+    ) {
+        if (choice.icon != null) Picture(choice.icon, colors.accent, size = if (short) 22.dp else 27.dp)
+        else Text(choice.label.take(1).uppercase(), color = colors.accent, style = Type.card)
+        Text(choice.label, Modifier.padding(top = if (short) 2.dp else 7.dp), style = Type.small.copy(fontSize = 13.sp), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(9.sp, 13.sp, 0.5.sp))
+    }
+}
+
+// ---- Changing something ----
+
+private val CHANGES = listOf(
+    Kind.EXPENSE to "Spent", Kind.INCOME to "Came in", Kind.TRANSFER to "Moved", Kind.LEND to "Lent", Kind.REPAY to "Paid me back", Kind.BORROW to "Borrowed", Kind.PAY_BACK to "I paid back",
+)
+
+/** Everything about one entry, each part open to change. */
+@Composable
+internal fun FixScreen(state: HomeState, entry: Entry, onSave: (Entry) -> Unit, onDelete: () -> Unit, onAgain: () -> Unit, straight: Boolean = false, onClose: () -> Unit) {
+    val money = state.book.money
+    var text by rememberSaveable { mutableStateOf(money.toTyped(abs(entry.amount))) }
+    var typing by rememberSaveable { mutableStateOf(straight) }
+    var note by rememberSaveable { mutableStateOf(entry.note) }
+    var person by rememberSaveable { mutableStateOf(entry.person.orEmpty()) }
+    var kind by rememberSaveable { mutableStateOf(entry.kind) }
+    var e by remember { mutableStateOf(entry) }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var fee by rememberSaveable { mutableStateOf(if (entry.fee > 0) money.toTyped(entry.fee) else "") }
+    BackHandler { if (typing || open != null) { typing = false; open = null } else onClose() }
+
+    val amount = money.parse(text) ?: 0
+    val day = state.day(e)
+    val accounts = state.book.accounts
+    // Forgotten money that turns out to be something stops being a mystery.
+    val gap = entry.kind == Kind.CORRECTION
+    val fixed = entry.kind == Kind.OPENING || entry.kind == Kind.GIVE_UP
+    val needsPerson = kind == Kind.LEND || kind == Kind.REPAY || kind == Kind.BORROW || kind == Kind.PAY_BACK
+    val new = run {
+        val base = e.copy(kind = kind, note = note.trim(), person = person.trim().ifEmpty { null }, fee = if (kind == Kind.TRANSFER) money.parse(fee) ?: 0 else if (kind == entry.kind) entry.fee else 0)
+        when {
+            gap && kind == Kind.CORRECTION -> base.copy(amount = if (entry.amount < 0) -amount else amount)
+            kind == Kind.EXPENSE -> base.copy(amount = amount, toAccount = null, note = if (gap && note == entry.note) "" else note.trim())
+            kind == Kind.TRANSFER -> base.copy(amount = amount, category = null, person = null, paidBack = 0, toAccount = e.toAccount ?: accounts.firstOrNull { it.id != e.account }?.id)
+            else -> base.copy(amount = if (entry.amount < 0) -amount else amount, category = if (kind == Kind.LEND) e.category else null, toAccount = null, paidBack = 0, paidBackAccount = null)
+        }
+    }
+    val good = (amount > 0 || fixed) && (!needsPerson || person.isNotBlank()) && (kind != Kind.TRANSFER || new.toAccount != null)
+
+    Column(Modifier.fillMaxSize().background(colors.ground).systemBarsPadding().imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(8.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(R.drawable.ic_back, "Back", onClick = onClose)
+            Box(Modifier.weight(1f))
+            if (entry.kind == Kind.EXPENSE || entry.kind == Kind.INCOME || entry.kind == Kind.TRANSFER) IconButton(R.drawable.ic_repeat, "Do it again now", onClick = onAgain)
+            IconButton(R.drawable.ic_trash, "Delete", color = colors.bad, onClick = onDelete)
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().tap(give = 0.01f, label = "Change the amount") { typing = !typing; open = null }.padding(Side, 4.dp)) {
+                TypedAmount(text, money)
+                val about = remember(state.entries, entry) { if (state.settings.hidden) null else Habits.about(entry, state.entries, money) }
+                if (!typing) Text(about ?: "Touch the amount to change it", color = colors.dim, style = Type.small)
+            }
+            if (kind != Kind.CORRECTION && kind != Kind.TRANSFER && !fixed && !needsPerson) NameField(note, "What was it?", Modifier.padding(start = Side, end = Side, top = 14.dp), long = 60) { note = it }
+            if (needsPerson || kind == Kind.EXPENSE && entry.person != null) NameField(person, "Who?", Modifier.padding(start = Side, end = Side, top = 14.dp)) { person = it }
+            if (needsPerson) NameField(note, "What for? You can skip this", Modifier.padding(start = Side, end = Side, top = 8.dp), long = 60) { note = it }
+            Column(Modifier.padding(top = 10.dp)) {
+                if (!fixed) Part("What happened", CHANGES.find { it.first == kind }?.second ?: entry.note, R.drawable.ic_swap, "kind", open, { open = it; typing = false }) {
+                    Chips { CHANGES.filter { it.first != Kind.TRANSFER || accounts.size > 1 }.forEach { (k, label) -> Chip(label, on = k == kind) { kind = k; open = null } } }
+                }
+                if (kind == Kind.EXPENSE) Part("Kind", e.category?.label ?: "Not picked yet", e.category.icon, "category", open, { open = it; typing = false }) { KindChips(state, e.category) { e = e.copy(category = it); open = null } }
+                Part(if (kind == Kind.INCOME || kind == Kind.REPAY || kind == Kind.BORROW) "Into" else "From", state.book.name(e.account), accounts.find { it.id == e.account }?.type?.icon ?: R.drawable.ic_wallet, "place", open, { open = it; typing = false }) {
+                    PlaceChips(accounts, e.account) { e = e.copy(account = it.id, picked = true, toAccount = e.toAccount.takeIf { t -> t != it.id }); open = null }
+                }
+                if (kind == Kind.TRANSFER) {
+                    Part("To", state.book.name(new.toAccount), accounts.find { it.id == new.toAccount }?.type?.icon ?: R.drawable.ic_wallet, "to", open, { open = it; typing = false }) {
+                        PlaceChips(accounts.filter { it.id != e.account }, new.toAccount) { e = e.copy(toAccount = it.id); open = null }
+                    }
+                    Part("Fee", if ((money.parse(fee) ?: 0) > 0) money.format(money.parse(fee)!!) else "None", R.drawable.ic_bills, "fee", open, { open = it; typing = false }) { Pad(fee, money, Modifier.height(200.dp)) { fee = it } }
+                }
+                if (kind == Kind.EXPENSE && entry.paidBack > 0) Item({ Tile(R.drawable.ic_people) }, "Others gave back", state.book.name(entry.paidBackAccount ?: entry.account), money.format(entry.paidBack))
+                Part("Day", state.sayDay(day), R.drawable.ic_day, "day", open, { open = it; typing = false }, last = true) {}
+            }
+            // The same thing before, or else others of its kind: something to hold it against.
+            if (!typing) {
+                val before = remember(state.entries, entry) { state.entries.filter { it.id != entry.id && it.kind == entry.kind }.sortedByDescending { it.at } }
+                val same = before.filter { entry.note.isNotBlank() && it.note.equals(entry.note, ignoreCase = true) || entry.person != null && it.person == entry.person }
+                val others = same.ifEmpty { before.filter { entry.kind != Kind.EXPENSE || it.category == entry.category } }.take(4)
+                if (others.isNotEmpty()) Section(if (same.isNotEmpty()) "Before this" else if (entry.kind == Kind.EXPENSE) "Other ${(entry.category?.label ?: "things").lowercase()}" else "Others like it") {
+                    others.forEach { o -> Item({ Mark(o) }, o.title(state.book), state.sayDay(state.day(o)), if (state.settings.hidden) HIDDEN else o.sum(state).first, last = o === others.last()) }
+                }
+            }
+        }
+        if (typing) Pad(text, money, Modifier.padding(horizontal = Side).height(if (short()) 190.dp else 240.dp)) { text = it }
+        BigButton("Save", Modifier.padding(start = Side, end = Side, top = 10.dp, bottom = 12.dp), good) { onSave(new) }
+    }
+    if (open == "day") PickDay(day, { it <= state.today }, { open = null }) { e = e.on(it, state); open = null }
+}
+
+/** One thing about an entry. Touching it opens the choices right there. */
+@Composable
+private fun Part(name: String, value: String, icon: Int, key: String, open: String?, onOpen: (String?) -> Unit, last: Boolean = false, choices: @Composable ColumnScope.() -> Unit) {
+    Item({ Tile(icon) }, value, name, last = last || open == key, arrow = open != key, onClick = { onOpen(if (open == key) null else key) }, label = "Change")
+    if (open == key && key != "day") Column(Modifier.fillMaxWidth().padding(start = Side, end = Side, bottom = 14.dp), content = choices)
+}
+
+@Composable
+internal fun AskName(question: String, name: String, onName: (String) -> Unit, button: String, onBack: () -> Unit, allowed: Boolean = true, placeholder: String = "Their name", under: @Composable () -> Unit = {}, onDone: () -> Unit) {
+    // Typing a name is the only thing to do here, so the keyboard is already open.
+    val field = remember { FocusRequester() }
+    LaunchedEffect(Unit) { field.requestFocus() }
+    Column(Modifier.fillMaxSize().background(colors.ground).systemBarsPadding().imePadding().padding(start = Side, end = Side, top = 6.dp)) {
+        IconButton(R.drawable.ic_back, "Back", Modifier.offset(x = (-12).dp), onClick = onBack)
+        Text(question, Modifier.padding(top = 6.dp, bottom = 16.dp).semantics { heading() }, style = Type.title)
+        NameField(name, placeholder, Modifier.focusRequester(field).semantics { contentDescription = placeholder }, onDone = { if (allowed && name.isNotBlank()) onDone() }, onChange = onName)
+        BigButton(button, Modifier.padding(top = 12.dp), allowed && name.isNotBlank(), onClick = onDone)
+        under()
+    }
+}

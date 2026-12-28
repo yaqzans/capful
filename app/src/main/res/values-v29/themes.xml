@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Hishab" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <!-- The app has its own dark look. Some phones would otherwise darken the light one by themselves. -->
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

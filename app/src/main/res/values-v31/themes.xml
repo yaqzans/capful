@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Hishab" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowSplashScreenBackground">@color/background</item>
+    </style>
+</resources>

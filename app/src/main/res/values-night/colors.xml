@@ -1,0 +1,9 @@
+<resources>
+    <color name="background">#222125</color>
+    <color name="widget">#333237</color>
+    <color name="widget_chip">#2A292E</color>
+    <color name="widget_ink">#F4F0EC</color>
+    <color name="widget_dim">#CBC5BF</color>
+    <color name="widget_touch">#FB8351</color>
+    <color name="widget_on_touch">#2A0F05</color>
+</resources>

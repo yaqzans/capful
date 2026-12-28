@@ -1,0 +1,28 @@
+# Android / Gradle
+.gradle/
+build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+.kotlin/
+*.apk
+*.aab
+
+# IDE
+.idea/
+*.iml
+
+# Secrets and private data
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+client_secret*.json
+.env
+private/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+.DS_Store

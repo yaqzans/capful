@@ -1,0 +1,323 @@
+package app.hishab
+
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.BoxWithConstraints
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.selected
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import app.hishab.core.Ahead
+import app.hishab.core.Kind
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/** Everything you have, on any day: drag back to see what was, or ahead to see what will be left after the bills. */
+@Composable
+internal fun MonthTop(state: HomeState, graph: Boolean, onHide: () -> Unit, onSettings: () -> Unit) {
+    val money = state.book.money
+    val hidden = state.settings.hidden
+    // Four weeks further back for every step past the left edge.
+    var back by remember(state.today) { mutableIntStateOf(0) }
+    val days = remember(state.ahead, back) { if (back == 0) state.ahead.days else state.ahead.before(back).ifEmpty { state.ahead.days } }
+    val now = days.indexOfFirst { it.date == state.today }.let { if (it < 0) days.lastIndex else it }
+    val older = remember(state.ahead, back) { state.ahead.before(back + 1).isNotEmpty() }
+    var held by remember { mutableStateOf(false) }
+    // Counted from today, so a new day or a new entry doesn't move it somewhere else.
+    var from by remember(state.today) { mutableIntStateOf(0) }
+    val at = (now + from).coerceIn(0, days.lastIndex)
+    val scope = rememberCoroutineScope()
+    val day = days[at]
+    val today = back == 0 && at == now
+    val earlier = { back += 1; from = 0 }
+    // Staying at the edge goes on to the weeks before, and at the other edge back again.
+    LaunchedEffect(at, back, held) {
+        if (held && at == 0 && older) { delay(650); earlier() }
+        else if (held && back > 0 && at == days.lastIndex) { delay(900); back -= 1; from = if (back == 0) -state.ahead.days.indexOfFirst { it.date == state.today } else -27 }
+    }
+    Column(Modifier.fillMaxWidth().background(colors.hero).statusBarsPadding()) {
+        Row(Modifier.padding(start = Side, end = 6.dp, top = 6.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (today) "Today" else state.sayDay(day.date), Modifier.weight(1f).semantics { heading() }, colors.onHero, style = Type.strong)
+            if (at == 0 && older && !today) IconButton(R.drawable.ic_back, "Earlier weeks", color = colors.heroDim, onClick = earlier)
+            if (!today) Box(Modifier.tap { if (back > 0) { back = 0; from = 0 } else scope.launch { animate(from.toFloat(), 0f, animationSpec = tween(260, easing = Settle)) { v, _ -> from = v.roundToInt() } } }.background(colors.heroDeep, ControlShape).heightIn(min = 44.dp).padding(horizontal = 16.dp), Alignment.Center) { Text("Back to today", color = colors.onHero, style = Type.small.copy(fontWeight = Type.strong.fontWeight)) }
+            else {
+                IconButton(if (hidden) R.drawable.ic_eye_off else R.drawable.ic_eye, if (hidden) "Show my money" else "Hide my money", color = colors.heroDim, onClick = onHide)
+                IconButton(R.drawable.ic_tune, "Settings", color = colors.heroDim, onClick = onSettings)
+            }
+        }
+        Column(Modifier.padding(start = Side, end = Side, top = 2.dp)) {
+            Text(if (today) "You have" else if (back > 0 || at < now) "You had" else "You'd have", color = colors.heroDim, style = Type.body)
+            // One size for every day, so nothing jumps while dragging.
+            val longest = remember(days) { days.maxOf { money.plain(it.total).length + if (it.total < 0) 1 else 0 } }
+            AnimatedContent(hidden, transitionSpec = { (fadeIn(tween(260, 60)) + scaleIn(tween(260, 60), 0.94f, TransformOrigin(0f, 0.5f))) togetherWith (fadeOut(tween(150)) + scaleOut(tween(150), 0.97f, TransformOrigin(0f, 0.5f))) using null }, label = "hide") { dots -> if (dots) Text(HIDDEN, color = colors.onHero, style = Type.total)
+            else {
+                // Rolls when money moves, but follows the finger at once.
+                val total = if (today) rolling(day.total, money.one) else day.total / money.one * money.one
+                Amount((if (total < 0) "−" else "") + money.plain(total), money, style = Type.total, room = longest, color = colors.onHero, symbol = colors.heroDim)
+            } }
+            Text(under(state, day, if (back > 0) -1 else at - now), Modifier.padding(top = 3.dp), colors.heroDim, style = Type.small, maxLines = 1, autoSize = TextAutoSize.StepBased(10.sp, Type.small.fontSize, 0.5.sp), overflow = TextOverflow.Ellipsis)
+        }
+        if (graph && days.size > 1) {
+            Graph(state, days, now, at, { held = it }) { from = it - now }
+            Strip(state, day)
+        } else Box(Modifier.height(20.dp))
+    }
+}
+
+private fun under(state: HomeState, day: Ahead.Day, from: Int): String {
+    if (state.settings.hidden) return " "
+    val money = state.book.money
+    return when {
+        from < 0 -> if (day.spent > 0) "${money.format(day.spent)} spent that day" else "Nothing spent that day"
+        from > 0 -> if (state.ahead.everyday > 0) "After bills, and about ${money.format(state.ahead.everyday / money.one * money.one)} a day" else "After the bills on your list"
+        else -> {
+            val change = state.summary.monthIncome - state.summary.monthSpending
+            if (change == 0L) "The same as at the start of the month" else "${if (change > 0) "Up" else "Down"} ${money.format(abs(change))} this month"
+        }
+    }
+}
+
+@Composable
+private fun Graph(state: HomeState, days: List<Ahead.Day>, now: Int, at: Int, onHold: (Boolean) -> Unit, onPick: (Int) -> Unit) {
+    val feel = LocalFeel.current
+    val c = colors
+    // A new owner has little to look back on, so there is only a week of room for it instead of a big empty space.
+    val empty = maxOf(0, 6 - now)
+    val slots = days.size + empty
+    val shown by rememberUpdatedState(at)
+    val pick by rememberUpdatedState(onPick)
+    fun choose(x: Float, width: Int) {
+        val to = ((x / width * slots).toInt() - empty).coerceIn(0, days.lastIndex)
+        if (to != shown) { if (to == now || to == 0 || to == days.lastIndex || days[to].coming.any { it.amount > 0 }) feel.stop() else feel.tick(); pick(to) }
+    }
+    val plan = remember(days, empty) { Plan(days, empty) }
+    Box(
+        Modifier.padding(top = 10.dp).fillMaxWidth().height(186.dp)
+            .semantics {
+                contentDescription = "Any day of the month"
+                stateDescription = state.sayDay(days[at].date)
+                progressBarRangeInfo = ProgressBarRangeInfo(at.toFloat(), 0f..days.lastIndex.toFloat(), days.size - 2)
+                setProgress { pick(it.roundToInt().coerceIn(0, days.lastIndex)); true }
+            }
+            .pointerInput(slots) { detectTapGestures { choose(it.x, size.width) } }
+            .pointerInput(slots) { detectHorizontalDragGestures({ onHold(true); choose(it.x, size.width) }, { onHold(false) }, { onHold(false) }) { change, _ -> change.consume(); choose(change.position.x, size.width) } },
+    ) {
+        // Everything that stays the same while dragging is drawn once and kept. Only the handle moves.
+        Lines(days, now, empty)
+        Canvas(Modifier.fillMaxSize()) {
+            val here = plan.x(at, size.width)
+            val up = plan.y(at, this)
+            val wide = 3.dp.toPx()
+            plan.bar(this, at, c.touch)
+            drawRect(c.touch, Offset(here - wide / 2, 4.dp.toPx()), Size(wide, size.height - 4.dp.toPx()))
+            // The money line and the handle meet in a ring of the line's own colour.
+            drawCircle(c.heroLine, 8.dp.toPx(), Offset(here, up))
+            drawCircle(c.touch, 5.5.dp.toPx(), Offset(here, up))
+            val knob = Size(30.dp.toPx(), 46.dp.toPx())
+            val corner = Offset((here - knob.width / 2).coerceIn(3.dp.toPx(), size.width - knob.width - 3.dp.toPx()), size.height - 78.dp.toPx())
+            val round = CornerRadius(14.dp.toPx())
+            drawRoundRect(c.touch, corner, knob, round)
+            for (side in listOf(-3, 3)) drawRoundRect(c.onTouch, Offset(corner.x + knob.width / 2 + side.dp.toPx() - 1.dp.toPx(), corner.y + 15.dp.toPx()), Size(2.dp.toPx(), 16.dp.toPx()), CornerRadius(1.dp.toPx()))
+        }
+    }
+}
+
+/** Where the total and the bars are. The same for the graph and for the handle on it. */
+private class Plan(private val days: List<Ahead.Day>, private val empty: Int) {
+    private val low = days.minOf { it.total }
+    private val span = (days.maxOf { it.total } - low).toFloat().coerceAtLeast(1f)
+    // The bills can be a hundred times a coffee, and both should be visible.
+    private val most = sqrt(days.maxOf { it.spent }.coerceAtLeast(1).toFloat())
+
+    fun x(i: Int, width: Float) = (i + empty + 0.5f) * (width / (days.size + empty))
+    fun y(i: Int, unit: Density) = with(unit) { 16.dp.toPx() + (1 - (days[i].total - low) / span) * 78.dp.toPx() }
+    fun bar(draw: DrawScope, i: Int, color: Color) = with(draw) {
+        val spent = days[i].spent
+        val tall = if (spent == 0L) 3.dp.toPx() else 6.dp.toPx() + sqrt(spent.toFloat()) / most * 56.dp.toPx()
+        val wide = minOf(size.width / (days.size + empty) - 2.4.dp.toPx(), 14.dp.toPx())
+        // Reaches below the edge, so only the top is round.
+        drawRoundRect(color, Offset(x(i, size.width) - wide / 2, size.height - tall), Size(wide, tall + 6.dp.toPx()), CornerRadius(2.dp.toPx()))
+    }
+}
+
+@Composable
+private fun Lines(days: List<Ahead.Day>, now: Int, empty: Int) {
+    val drawn = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { drawn.animateTo(1f, tween(800, easing = Settle)) }
+    val c = colors
+    val plan = remember(days, empty) { Plan(days, empty) }
+    Spacer(
+        Modifier.fillMaxSize().graphicsLayer().drawWithCache {
+            fun line(from: Int, to: Int) = Path().apply { for (i in from..to) if (i == from) moveTo(plan.x(i, size.width), plan.y(i, this@drawWithCache)) else lineTo(plan.x(i, size.width), plan.y(i, this@drawWithCache)) }
+            val past = line(0, now)
+            val area = Path().apply { addPath(past); lineTo(plan.x(now, size.width), size.height); lineTo(plan.x(0, size.width), size.height); close() }
+            val next = if (now < days.lastIndex) line(now, days.lastIndex) else null
+            val solid = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val dotted = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 6.dp.toPx())))
+            onDrawBehind {
+                clipRect(right = size.width * drawn.value) {
+                    drawPath(area, c.heroArea)
+                    for (i in days.indices) if (i <= now || days[i].spent > 0) plan.bar(this, i, if (i > now) c.heroSoon else c.heroBar)
+                    drawPath(past, c.heroLine, style = solid)
+                    if (next != null) drawPath(next, c.heroLine, style = dotted)
+                    // The day the money comes in again.
+                    days.forEachIndexed { i, d -> if (i > now && d.coming.any { it.amount > 0 }) { drawCircle(c.heroLine, 5.dp.toPx(), Offset(plan.x(i, size.width), plan.y(i, this))); drawCircle(c.hero, 2.4.dp.toPx(), Offset(plan.x(i, size.width), plan.y(i, this))) } }
+                }
+            }
+        },
+    )
+}
+
+/** What happened on that day, or what is going to. */
+@Composable
+private fun Strip(state: HomeState, day: Ahead.Day) {
+    val money = state.book.money
+    val hidden = state.settings.hidden
+    val byDay = remember(state.entries) { state.entries.groupBy(state::day) }
+    val things = remember(byDay, day) {
+        if (day.date > state.today) day.coming.map { it.name to (if (it.amount > 0) "+" else "") + money.plain(abs(it.amount)) }
+        else byDay[day.date].orEmpty().filter { it.kind != Kind.OPENING && it.kind != Kind.OLD_LOAN && it.kind != Kind.OLD_DEBT && it.heldChange == 0L }
+            .sortedByDescending { abs(it.amount) }.map { it.title(state.book) to (if (it.sum(state).second) "+" else "") + money.plain(if (it.spending > 0) it.spending else abs(it.amount)) }
+    }
+    // How many letters fit beside each other here.
+    val line = LocalConfiguration.current.let { (it.screenWidthDp - 44) / (7.4f * it.fontScale) }.toInt() - 11
+    Row(Modifier.fillMaxWidth().background(colors.heroDeep).heightIn(min = 48.dp).padding(horizontal = Side), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        if (things.isEmpty()) Text(if (day.date > state.today) "No bills that day" else if (day.date == state.today) "Nothing written down today" else "Nothing that day", color = colors.heroDim, style = Type.small)
+        else Text(
+            buildAnnotatedString {
+                // As many as fit on one line, and at least one.
+                val fit = things.indices.takeWhile { i -> things.take(i + 1).sumOf { (n, a) -> n.length + a.length + 5 } <= line }.size.coerceIn(1, 3)
+                things.take(fit).forEachIndexed { i, (name, amount) ->
+                    if (i > 0) append("     ")
+                    append(name)
+                    withStyle(SpanStyle(fontWeight = Type.strong.fontWeight)) { append("\u00A0\u00A0" + if (hidden) "••" else amount) }
+                }
+                if (things.size > fit) append("     and ${things.size - fit} more")
+            },
+            color = colors.onHero, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** The three figures that answer most questions: can I spend, does it last, what did today cost. */
+@Composable
+internal fun Glance(state: HomeState) {
+    val a = state.ahead
+    val money = state.book.money
+    fun f(minor: Long) = if (state.settings.hidden) "•••" else (if (minor < 0) "−" else "") + money.plain(minor)
+    val target = if (a.payday != null) "payday" else "month end"
+    val line = colors.line
+    // Touch a figure to see where it comes from. Nobody trusts a number that can't explain itself.
+    var open by rememberSaveable { mutableIntStateOf(-1) }
+    Column(Modifier.animateContentSize(tween(200, easing = Settle)).padding(horizontal = Side).lineBelow(line)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(2.dp)) {
+            @Composable fun figure(n: Int, label: String, amount: String, more: String, modifier: Modifier) = Column(
+                modifier.semantics(mergeDescendants = true) { selected = open == n }.tap(label = "How it is worked out", give = 0.02f) { open = if (open == n) -1 else n }.background(if (open == n) colors.soft else colors.ground, ControlShape).heightIn(min = 48.dp).padding(8.dp, 6.dp),
+            ) {
+                Text(label, color = colors.dim, style = Type.small, maxLines = 1)
+                // A long number gets a little smaller instead of losing its end.
+                val letters = LocalDensity.current.fontScale
+                BoxWithConstraints(Modifier.height(with(LocalDensity.current) { Type.glance.lineHeight.toDp() }), Alignment.CenterStart) { Text(amount, style = Type.glance.let { g -> g.copy(fontSize = minOf(g.fontSize.value, maxWidth.value / (amount.length * 0.56f * letters)).coerceAtLeast(13f).sp) }, maxLines = 1) }
+                Text(more, color = colors.dim, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            figure(0, "Safe to spend", f(rolling(a.aDay, money.one)), if (a.payday != null) "a day to payday" else "a day, this month", Modifier.offset(x = (-8).dp).weight(1.3f))
+            a.lowest?.let { figure(1, "By $target", f(rolling(it.total / money.one * money.one, money.one)), "left, about", Modifier.offset(x = (-8).dp).weight(1.15f)) }
+            figure(2, "Today", f(rolling(state.summary.todaySpending, 1)), "spent", Modifier.weight(0.8f))
+        }
+        if (open >= 0) Column(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(5.dp)) {
+            @Composable fun sum(what: String, amount: String, end: Boolean = false) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.SpaceBetween) {
+                Text(what, Modifier.weight(1f), if (end) colors.text else colors.dim, style = if (end) Type.strong else Type.small)
+                Text(amount, color = colors.text, style = if (end) Type.strong else Type.small)
+            }
+            val nights = if (a.nights == 1L) "1 day" else "${a.nights} days"
+            when (open) {
+                0 -> {
+                    sum("In the places you pay from", f(a.spendable))
+                    if (a.due > 0) sum("Bills before $target", "−" + f(a.due))
+                    sum("Shared over $nights", f(a.aDay) + " a day", true)
+                }
+                1 -> {
+                    sum("You have now", f(state.summary.total))
+                    if (a.due > 0) sum("Bills on the way", "−" + f(a.due))
+                    if (a.everyday > 0) sum("An ordinary day costs about", f(a.everyday / money.one * money.one))
+                    a.lowest?.let { sum("Left the day before $target", f(it.total / money.one * money.one), true) }
+                }
+                else -> {
+                    val kinds = remember(state.entries, state.today) { state.entries.filter { state.day(it) == state.today && it.spending > 0 }.groupBy { it.category }.map { (k, all) -> (k?.label ?: "Not sorted yet") to all.sumOf { it.spending } }.sortedByDescending { it.second } }
+                    if (kinds.isEmpty()) Text("Nothing yet today.", color = colors.dim, style = Type.small)
+                    kinds.forEach { (k, n) -> sum(k, f(n)) }
+                    if (a.everyday > 0) sum(if (state.summary.todaySpending <= a.everyday) "Less than an ordinary day" else "More than an ordinary day", "about " + f(a.everyday / money.one * money.one), true)
+                }
+            }
+        }
+    }
+}

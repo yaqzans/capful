@@ -1,0 +1,4 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/add" android:layout_width="58dp" android:layout_height="58dp" android:layout_gravity="center" android:padding="16dp"
+        android:background="@drawable/widget_add" android:src="@drawable/ic_plus" android:tint="@color/widget_on_touch" android:contentDescription="@string/add" />
+</FrameLayout>

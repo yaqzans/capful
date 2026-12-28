@@ -1,0 +1,10 @@
+<resources>
+    <color name="launcher">#333237</color>
+    <color name="background">#E2E0DE</color>
+    <color name="widget">#CDBDAE</color>
+    <color name="widget_chip">#C0AE9D</color>
+    <color name="widget_ink">#1F1F1F</color>
+    <color name="widget_dim">#483C32</color>
+    <color name="widget_touch">#C4491B</color>
+    <color name="widget_on_touch">#FFF9F5</color>
+</resources>

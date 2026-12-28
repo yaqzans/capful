@@ -1,0 +1,291 @@
+# How people type and say things, and what should come out.
+# phrase => KIND amount account category note        (several entries are joined with " + ")
+# KIND: E spent, I income, T moved (from>to), L lent, R paid me back, B borrowed, P I paid back, D debt from before, C balance is, ? unclear, ! no amount yet
+# "-" is "no category", "~" is "anything goes", "_" stands for a space or for nothing at all.
+# In the book: Cash, Citibank (bank), bKash (wallet), Savings, Visa (credit card). Known people: Sam, Leo (is owed money), Mom.
+
+# --- short, the way it is typed ---
+coffee 5 => E 5 cash food coffee
+5 coffee => E 5 cash food coffee
+5 => E 5 cash - _
+coffee 5 bkash => E 5 bkash food coffee
+bkash coffee 5 => E 5 bkash food coffee
+5$ coffee => E 5 cash food coffee
+$5.50 latte => E 5.5 cash food latte
+lunch 12.75 card => E 12.75 citibank food lunch
+rickshaw 40 => E 40 cash transport rickshaw
+cng 150 => E 150 cash transport cng
+taxi 20 bucks => E 20 cash transport taxi
+groceries 85 citibank => E 85 citibank food groceries
+haircut 15 => E 15 cash health haircut
+rent 800 citi => E 800 citibank bills rent
+bus 3, coffee 5 => E 3 cash transport bus + E 5 cash food coffee
+bus 3 coffee 5 lunch 12 => E 3 cash transport bus + E 5 cash food coffee + E 12 cash food lunch
+3 bus and 5 coffee => E 3 cash transport bus + E 5 cash food coffee
+
+# --- whole sentences about spending ---
+I bought a coffee for 5 dollars => E 5 cash food coffee
+i just bought coffee for $5 => E 5 cash food coffee
+I bought chips for $5 using my wallet => E 5 cash food chips
+bought $5 chips using my wallet => E 5 cash food chips
+I spent 5 dollars on coffee => E 5 cash food coffee
+just spent 20 on lunch => E 20 cash food lunch
+spent 45 bucks at walmart => E 45 cash shopping walmart
+I paid 12 for a taxi => E 12 cash transport taxi
+paid 80 for electricity from citibank => E 80 citibank bills electricity
+I paid the electricity bill 80 dollars from my bank => E 80 citibank bills electricity_bill
+paid my rent 800 => E 800 ~ bills rent
+had lunch at kfc for 8.50 => E 8.5 cash food lunch_at_kfc
+I had dinner at a restaurant and it cost me 40 dollars => E 40 cash food dinner_at_a_restaurant
+dinner was 40 => E 40 cash food dinner
+lunch cost 10 => E 10 cash food lunch
+lunch cost me 10 today => E 10 cash food lunch
+the taxi was 15 dollars => E 15 cash transport taxi
+took an uber home for 12 => E 12 ~ transport uber_home
+I took a cab to work 14 dollars => E 14 cash transport cab_to_work
+uber to the airport cost 35 => E 35 ~ transport uber_to_the_airport
+ordered foodpanda 350 with bkash => E 350 bkash food foodpanda
+ordered food from foodpanda for 350 taka using bkash => ? 
+I ordered pizza from dominos for 22 dollars => E 22 ~ food pizza_from_dominos
+used my bkash to pay 35 for food panda => E 35 bkash food foodpanda
+paid 35 with bkash for foodpanda => E 35 bkash food foodpanda
+got some groceries for 45 => E 45 cash food groceries
+got water for 2 dollars => E 2 cash food water
+got a haircut 15 => E 15 cash health haircut
+grabbed a sandwich 6.50 => E 6.5 cash food sandwich
+picked up some medicine from the pharmacy for 23 => E 23 cash health medicine_from_the_pharmacy
+filled up the car for 60 => E 60 cash transport filled_up_the_car
+topped up my phone 10 => E 10 ~ bills phone
+recharged my mobile with 10 from bkash => E 10 bkash bills mobile
+bought a new pair of shoes for 70 with my visa => E 70 visa shopping new_pair_of_shoes
+bought shoes 70 on my credit card => E 70 visa shopping shoes
+bought milk eggs and bread for 14 => E 14 cash food milk_eggs_and_bread
+I bought milk and bread for 6 => E 6 cash food milk_and_bread
+doctor visit cost 50 paid by card => E 50 citibank health doctor_visit
+gave 5 to a beggar => E 5 cash giving beggar
+donated 20 to the mosque => E 20 cash giving mosque
+movie tickets 24 => E 24 cash fun movie_tickets
+went to the movies and spent 24 => E 24 cash fun movies
+bought a birthday gift for mom 30 => E 30 cash giving birthday_gift_for_mom
+school fees 200 from the bank => E 200 citibank bills school_fees
+5 dollars for parking => E 5 cash transport parking
+that was 5 dollars for parking => E 5 cash transport parking
+snacks for the kids 7 => E 7 cash food snacks_for_the_kids
+drinks with friends 25 => E 25 cash food drinks_with_friends
+spent 25 with friends on drinks => E 25 cash food drinks
+I spent 100 => E 100 cash - _
+paid 30 => E 30 cash - _
+50 from bkash => E 50 bkash - _
+
+# --- things bought online usually come from the bank ---
+I bought claude for 20 dollars => E 20 citibank bills claude
+bought claude 20 => E 20 citibank bills claude
+claude 20 => E 20 citibank bills claude
+netflix 15 => E 15 citibank bills netflix
+chatgpt plus 20 => E 20 citibank bills chatgpt_plus
+paid for spotify 10 => E 10 citibank bills spotify
+renewed my domain 12 => E 12 citibank bills domain
+steam game 30 => E 30 citibank fun steam_game
+netflix 15 from bkash => E 15 bkash bills netflix
+paid claude 20 in cash => E 20 cash bills claude
+
+# --- spoken, with the noise left in ---
+um I spent like 5 dollars on coffee => E 5 cash food coffee
+okay so I just bought lunch for twelve dollars => E 12 cash food lunch
+hey add 5 dollars for coffee => E 5 cash food coffee
+please add coffee 5 => E 5 cash food coffee
+add an expense of 20 for lunch => E 20 cash food lunch
+can you add 15 for a taxi => E 15 cash transport taxi
+note down 30 for groceries => E 30 cash food groceries
+log 12 dollars lunch => E 12 cash food lunch
+coffee five dollars => E 5 cash food coffee
+five dollars coffee => E 5 cash food coffee
+coffee five fifty => E 5.5 cash food coffee
+five dollars and fifty cents for a coffee => E 5.5 cash food coffee
+lunch twelve dollars fifty => E 12.5 cash food lunch
+a hundred dollars for groceries => E 100 cash food groceries
+groceries one hundred and twenty five => E 125 cash food groceries
+rent fifteen hundred from the bank => E 1500 citibank bills rent
+rent two thousand five hundred => E 2500 ~ bills rent
+spent twenty bucks on gas => E 20 cash transport gas
+a dollar for water => E 1 cash food water
+fifty cents for gum => E 0.5 cash food gum
+I spent 3 dollars on the bus and 5 dollars on coffee => E 3 cash transport bus + E 5 cash food coffee
+bought coffee for 5 and a sandwich for 8 => E 5 cash food coffee + E 8 cash food sandwich
+coffee 5 and lunch 12 with bkash => E 5 bkash food coffee + E 12 bkash food lunch
+bus 3 cash, lunch 12 bkash => E 3 cash transport bus + E 12 bkash food lunch
+I bought coffee for five dollars then took a taxi for twenty => E 5 cash food coffee + E 20 cash transport taxi
+breakfast was 6 lunch was 12 and dinner was 20 => E 6 cash food breakfast + E 12 cash food lunch + E 20 cash food dinner
+
+# --- how many, and each ---
+2 coffees 9 => E 9 cash food 2_coffees
+two coffees for 9 => E 9 cash food 2_coffees
+2 coffees at 4.50 each => E 9 cash food 2_coffees
+3 shirts 15 each => E 45 cash shopping 3_shirts
+bought 3 shirts for 45 => E 45 cash shopping 3_shirts
+5 bottles of water 1 dollar each => E 5 cash food 5_bottles_of_water
+2 movie tickets 12 dollars each with visa => E 24 visa fun 2_movie_tickets
+
+# --- which place, said in every way ---
+coffee 5 with bkash => E 5 bkash food coffee
+coffee 5 by bkash => E 5 bkash food coffee
+coffee 5 through bkash => E 5 bkash food coffee
+coffee 5 b-cash => E 5 bkash food coffee
+coffee 5 b cash => E 5 bkash food coffee
+coffee 5 using bcash => E 5 bkash food coffee
+coffee 5 with bikash => E 5 bkash food coffee
+paid 5 for coffee in cash => E 5 cash food coffee
+coffee 5 from my pocket => E 5 cash food coffee
+coffee 5 from my wallet => E 5 cash food coffee
+paid with my city bank card 60 for shoes => E 60 citibank shopping shoes
+shoes 60 from city bank => E 60 citibank shopping shoes
+shoes 60 credit card => E 60 visa shopping shoes
+shoes 60 debit card => E 60 citibank shopping shoes
+lunch 12 out of savings => E 12 savings food lunch
+used my card for lunch 12 => E 12 citibank food lunch
+
+# --- when ---
+coffee 5 yesterday => E 5 cash food coffee @1
+yesterday I spent 20 on lunch => E 20 cash food lunch @1
+lunch 12 last night => E 12 cash food lunch @1
+dinner last night was 40 => E 40 cash food dinner @1
+two days ago I paid 30 for a taxi => E 30 cash transport taxi @2
+taxi 30 3 days ago => E 30 cash transport taxi @3
+groceries 50 on monday => E 50 cash food groceries @2
+last friday shoes 60 => E 60 cash shopping shoes @5
+coffee 5 this morning => E 5 cash food coffee
+breakfast 6 today => E 6 cash food breakfast
+day before yesterday bus 3 => E 3 cash transport bus @2
+rent 800 a week ago => E 800 ~ bills rent @7
+
+# --- money coming in ---
+salary 2500 => I 2500 ~ - salary
+got my salary 2500 => I 2500 ~ - salary
+my salary came in 2500 => I 2500 ~ - salary
+received my salary of 2500 in citibank => I 2500 citibank - salary
+got paid 2500 today => I 2500 ~ - _
+I got paid 300 for freelance work => I 300 ~ - freelance_work
+mom gave me 500 => I 500 cash - mom
+mom sent me 500 on bkash => I 500 bkash - mom
+my mom sent 500 to my bkash => I 500 bkash - mom
+got 500 from mom => I 500 cash - mom
+got 500 from mom in bkash => I 500 bkash - mom
+received 200 from dad => I 200 cash - dad
+dad gave me 200 dollars => I 200 cash - dad
+sold my old phone for 100 => I 100 cash - sold_my_old_phone
+found 20 on the street => I 20 cash - found_on_the_street
+got a refund of 20 from amazon => I 20 ~ - refund_from_amazon
+amazon refunded me 20 to my visa => I 20 visa - amazon
+won 50 in a bet => I 50 cash - won_in_a_bet
+got a bonus of 300 => I 300 ~ - bonus
+client paid me 400 to citibank => I 400 citibank - client
++50 => I 50 cash - _
+pocket money 100 => I 100 cash - pocket_money
+interest 12 in savings => I 12 savings - interest
+
+# --- lending ---
+lent sam 50 => L 50 cash - Sam
+I lent sam 50 dollars => L 50 cash - Sam
+lent 50 to sam from bkash => L 50 bkash - Sam
+gave sam a loan of 50 => L 50 cash - Sam
+sam borrowed 50 from me => L 50 cash - Sam
+sam borrowed 50 => L 50 cash - Sam
+sam owes me 50 => L 50 cash - Sam
+sam took 50 from me and will pay back later => L 50 cash - Sam
+I gave rafi 100 as a loan => L 100 cash - Rafi
+lent my brother 200 => L 200 cash - Brother
+loaned 30 bucks to nadia => L 30 cash - Nadia
+gave sam 50 he will return it => L 50 cash - Sam
+sam paid me back 20 => R 20 cash - Sam
+sam paid back 20 => R 20 cash - Sam
+sam returned 20 => R 20 cash - Sam
+got 20 back from sam => R 20 cash - Sam
+sam gave me back 20 dollars => R 20 cash - Sam
+sam sent me 20 back on bkash => R 20 bkash - Sam
+received 20 from sam => R 20 cash - Sam
+sam gave me 20 => R 20 cash - Sam
+sam +20 => R 20 cash - Sam
+
+# --- owing ---
+borrowed 50 from leo => B 50 cash - Leo
+I borrowed 50 dollars from nadia => B 50 cash - Nadia
+leo lent me 50 => B 50 cash - Leo
+leo gave me a loan of 50 => B 50 cash - Leo
+took a loan of 5000 from the bank => B 5000 ~ - Bank
+I owe leo 50 => D 50 ~ - Leo
+I owe 50 to nadia => D 50 ~ - Nadia
+I already owe leo 300 => D 300 ~ - Leo
+I am in debt to karim for 500 => D 500 ~ - Karim
+I have a debt of 500 to karim => D 500 ~ - Karim
+paid leo back 20 => P 20 cash - Leo
+I paid back 20 to leo => P 20 cash - Leo
+paid leo 20 => P 20 cash - Leo
+gave leo his 20 back => P 20 cash - Leo
+returned 20 to leo from bkash => P 20 bkash - Leo
+repaid leo 20 => P 20 cash - Leo
+bought rice for 50 on credit from karim => O 50 - food Karim
+took groceries 30 from karim store will pay later => O 30 - food Karim_store
+leo paid 12 for my lunch => O 12 - food Leo
+leo covered my lunch 12 => O 12 - food Leo
+
+# --- moving your own money ---
+withdrew 100 => T 100 citibank>cash
+took out 100 from the atm => T 100 citibank>cash
+atm 100 => T 100 citibank>cash
+withdrew 200 from citibank => T 200 citibank>cash
+I took 100 out of the bank => T 100 citibank>cash
+cashed out 500 from bkash => T 500 bkash>cash
+cash out 500 fee 9 => T 500 bkash>cash
+moved 100 from citibank to bkash => T 100 citibank>bkash
+transferred 100 from my bank to bkash => T 100 citibank>bkash
+sent 100 from citibank to savings => T 100 citibank>savings
+put 200 in savings => T 200 ~>savings
+put 200 into savings from citibank => T 200 citibank>savings
+saved 200 => T 200 ~>savings
+added 1000 to bkash from citibank => T 1000 citibank>bkash
+bkash to cash 500 => T 500 bkash>cash
+citibank to bkash 100 fee 1 => T 100 citibank>bkash
+deposited 300 => T 300 cash>citibank
+deposited 300 in the bank => T 300 cash>citibank
+paid my credit card 200 from citibank => T 200 citibank>visa
+paid off my visa 150 => T 150 citibank>visa
+credit card payment 200 => T 200 citibank>visa
+
+# --- saying what is really there ---
+I have 500 in cash => C 500 cash
+my bkash balance is 1200 => C 1200 bkash
+bkash has 1200 => C 1200 bkash
+there is 40 left in my wallet => C 40 cash
+cash is 300 now => C 300 cash
+I only have 12 dollars left in cash => C 12 cash
+set cash to 250 => C 250 cash
+change my citibank balance to 3000 => C 3000 citibank
+citibank balance 3000 => C 3000 citibank
+I have 90 dollars on me => C 90 cash
+
+# --- sharing the bill ---
+120 dinner split 3 => E 40 cash food dinner + L 80 cash food Friends
+dinner 90 split with sam and leo => E 30 cash food dinner + L 30 cash food Sam + L 30 cash food Leo
+paid 60 for pizza split with sam => E 30 cash food pizza + L 30 cash food Sam
+120 dinner bkash, friends owe 80 => E 40 bkash food dinner + L 80 bkash food Friends
+split a 60 dollar taxi with sam => E 30 cash transport taxi + L 30 cash transport Sam
+paid 90 for dinner for me sam and leo => E 90 cash food ~
+
+# --- not enough to go on ---
+coffee => ! coffee
+bought claude => ! claude
+I bought a coffee => ! coffee
+paid for lunch with bkash => ! lunch
+hello => ! ~
+wallet 8 bkash 21 => C 8 cash + C 21 bkash
+dinner back 80 cash => I 80 cash - dinner
+loan sam 20 for lunch => L 20 cash - Sam
+brunch 19 and then a tote bag 12, both card => E 19 citibank food brunch + E 12 citibank shopping tote_bag
+deposit 20 => T 20 cash>citibank
+deposit 20 cash => T 20 cash>citibank
+withdraw 60 => T 60 citibank>cash
+put 200 aside for eid => T 200 cash>savings
+set 50 aside => T 50 cash>savings
+found 5 on the street => I 5 cash - ~
+lost 20 today => E 20 cash - lost
+bkash took 3 as a fee => E 3 bkash bills ~

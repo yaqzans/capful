@@ -1,0 +1,487 @@
+package app.hishab
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import app.hishab.core.AccountType
+import app.hishab.core.Category
+import app.hishab.core.Entry
+import kotlinx.coroutines.runBlocking
+import app.hishab.core.Kind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Whole errands, done by touching and typing in the real app, and checked in the real store. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w393dp-h852dp-xhdpi")
+class JourneyTest : Screens() {
+    // ---- the text box ----
+
+    @Test fun aSodaCan() {
+        life(opening); show()
+        say("bought a soda can for 5")
+        need("Soda can"); need("Food"); need("left")
+        assertEquals(33_500L, balance(cash))
+        latest().single().let { assertEquals(listOf(Kind.EXPENSE, 500L, 1L, Category.FOOD), listOf(it.kind, it.amount, it.account, it.category)) }
+        tap("Undo")
+        assertEquals(34_000L, balance(cash))
+        assertFalse(there("Written down"))
+    }
+
+    @Test fun salaryIsAskedAbout() {
+        life(opening); show()
+        say("got my salary 3000")
+        need("Where did the 3,000")
+        tapLast("Bank")
+        assertEquals(710_000L to 34_000L, balance(bank) to balance(cash))
+        assertEquals(1, state().entries.count { it.kind == Kind.INCOME })
+        picture("chat-answered")
+    }
+
+    @Test fun salaryIsPortionedByTyping() {
+        life(opening); show()
+        say("got my salary 3000")
+        say("1000 in my wallet and 2000 in the bank")
+        assertEquals(610_000L to 134_000L, balance(bank) to balance(cash))
+    }
+
+    @Test fun theReceiptCanBeCorrectedByTouch() {
+        life(opening); show()
+        say("notebook 12")
+        tap("Cash, 328\u00A0caps left"); picture("chat-pick-place"); tapLast("bKash")
+        assertEquals(34_000L to 30_800L, balance(cash) to balance(bkash))
+        // From now on notebooks come from there.
+        say("notebook 10")
+        assertEquals(29_800L, balance(bkash))
+    }
+
+    @Test fun talkingBack() {
+        life(opening); show()
+        say("lunch 9"); say("no it was 11")
+        assertEquals(32_900L, balance(cash))
+        say("from bkash")
+        assertEquals(34_000L to 30_900L, balance(cash) to balance(bkash))
+        // One step back is only the change. Once more, and the lunch itself is gone.
+        say("undo")
+        assertEquals(32_900L to 32_000L, balance(cash) to balance(bkash))
+        say("undo")
+        assertEquals(34_000L to 32_000L, balance(cash) to balance(bkash))
+        say("always pay foodpanda with bkash")
+        need("bKash")
+        say("foodpanda 20")
+        assertEquals(4L, latest().single().account)
+    }
+
+    /** Two days in one paragraph, with a correction, a loan coming back and one place for everything else. */
+    @Test fun aWholeDayInOneGo() {
+        life(opening); show()
+        val before = state().summary.total
+        write("Yesterday I had lunch for 9 and took a taxi for 20, no wait it was 25. Today I bought milk for 3, then Sam gave me back 40 in cash and I put 100 in savings from the bank.")
+        need("things"); picture("day-typing")
+        press("Save")
+        need("things written down"); picture("day-saved")
+        val new = latest(5)
+        assertEquals(5, state().entries.size - opening.size)
+        assertEquals(listOf(900L, 2_500L), new.filter { state().day(it) == today.minusDays(1) }.map { it.amount }.sorted())
+        assertEquals(before - 900 - 2_500 - 300 + 4_000, state().summary.total)
+        assertEquals(60_000L, balance(savings))
+        // One touch takes the whole day back.
+        tap("Undo")
+        assertEquals(before to opening.size, state().summary.total to state().entries.size)
+    }
+
+    /** What someone wants to know next is one touch away, or simply there. */
+    @Test fun thingsWorthKnowing() {
+        usualLife(); show()
+        tap("Safe to spend"); need("In the places you pay from"); picture("know-safe"); tapLast("Today"); need("ordinary day"); picture("know-today")
+        write("coffee 4.50"); need("Leaves"); picture("know-leaves"); press("Save"); say("coffee 4.50"); say("coffee 4.50"); need("coffee this week"); picture("know-third")
+        say("sam paid me back 40"); need("all square"); press("Close")
+        history(); tap("Coffee"); need("Bought"); picture("know-entry"); press("Back")
+        press("Back"); tapLast("Money"); tap("Move money"); need("Like last time"); picture("know-move"); tap("Like last time, 250\u00A0caps"); need("Move 250")
+    }
+
+    @Test fun awayForAFewDays() {
+        clock += 3L * 24 * 60 * 60 * 1000
+        usualLife(); show()
+        need("Nothing for 3 days"); need("Tell what you remember"); picture("quiet-days")
+        tap("I spent nothing"); assertFalse(there("Nothing for 3 days"))
+    }
+
+    @Test fun aMonthIsOver() {
+        clock += 17L * 24 * 60 * 60 * 1000 // the first of February
+        usualLife(); runBlocking { store.add(listOf(Entry(Kind.EXPENSE, 450, 1, category = Category.FOOD, note = "coffee"))) }; show()
+        need("January in short"); picture("month-over"); tap("Okay"); assertFalse(there("January in short"))
+    }
+
+    /** 4.50 is missing, and the usual coffee wasn't written down today: that is probably it. */
+    @Test fun guessingWhatIsMissing() {
+        usualLife(); show()
+        val coffee = state().missed.first { it.entry.note == "coffee" }.entry
+        tap("Money"); tap("Cash"); tap("Fix the amount")
+        pad(state().book.money.toTyped(balance(cash) - coffee.amount)); tapLast("That's right")
+        need("Coffee, maybe?"); picture("6-place-guess"); tap("Coffee, maybe?")
+        assertEquals("coffee", latest().first { it.kind == Kind.EXPENSE }.note)
+        assertFalse(there("less than it said"))
+    }
+
+    /** 12 + 8 + 5 on the number pad is one thing of 25. */
+    @Test fun addingUpOnThePad() {
+        usualLife(); show()
+        press("Number pad"); pad("12"); press("Add another amount"); pad("8"); press("Add another amount"); pad("5")
+        need("12 + 8 + 5"); picture("4-pad-sum"); tap("Food")
+        assertEquals(25 * state().book.money.one, latest().first { it.kind == Kind.EXPENSE }.amount)
+    }
+
+    /** "What if you spent less?" can be kept to, and after that every receipt says what is left. */
+    @Test fun aGentleLimit() {
+        usualLife(); show()
+        runBlocking { store.set(Settings.limitKey(Category.FOOD), (90_000 * state().book.money.one).toString()) }
+        say("pizza 12"); picture("5-limit-receipt"); need("left of your 90,000"); need("for food")
+        // The wheel opens on the biggest kind, and that one is offered a limit.
+        val most = state().months.last().kinds.first().first!!
+        runBlocking { store.set(Settings.limitKey(most), (90_000 * state().book.money.one).toString()) }
+        tap("Insights"); find("Your limit for ${most.label.lowercase()}"); picture("5-limit"); tap("Remove it")
+        assertNull(state().settings.limit(most)); find("What if you spent less?"); picture("5-limit-offer")
+    }
+
+    /** The first day on the screen isn't the first day there is. */
+    @Test fun lookingFurtherBack() {
+        usualLife(); show()
+        val first = state().ahead.days.first()
+        compose.onNodeWithContentDescription("Any day of the month").performTouchInput { click(Offset(2f, height / 2f)) }; settle()
+        press("Earlier weeks"); val before = state().ahead.before(1)
+        assertEquals(first.date.minusDays(1), before.last().date); need(state().sayDay(before.last().date)); need("You had"); picture("1-weeks-back")
+        tap("Back to today"); need("You have")
+    }
+
+    /** bKash was added as a bank by mistake. Nothing in it changes when that is put right. */
+    @Test fun puttingRightWhatAPlaceIs() {
+        usualLife(); show()
+        val had = balance(bank)
+        tap("Money"); tap(bank.name); tap("Change what it is"); picture("6-place-kind"); tap("App or online wallet")
+        assertEquals(AccountType.WALLET, state().book.accounts.first { it.id == bank.id }.type); assertEquals(had, balance(bank))
+    }
+
+    /** Hidden is hidden: also on the page of a place and of a person. */
+    @Test fun hiddenEverywhere() {
+        usualLife(mapOf(Settings.HIDDEN to "yes")); show()
+        fun nothing(where: String, amount: Long) = assertFalse(where, there(state().book.money.plain(kotlin.math.abs(amount))))
+        tap("Money"); tap(bank.name); nothing("the bank", balance(bank)); need(HIDDEN); picture("6-place-hidden"); press("Back")
+        val (who, owed) = state().summary.owed.first()
+        find(who); tap(who); nothing(who, owed); need("since"); picture("7-person-hidden")
+    }
+
+    @Test fun slidingALine() {
+        usualLife(); show(); history()
+        val before = state()
+        val row = compose.onAllNodes(androidx.compose.ui.test.hasText("Sneakers"))[0]
+        fun slide(by: Float) = compose.onAllNodes(androidx.compose.ui.test.hasText("Sneakers"))[0].performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(width * by / 10, 0f)); advanceEventTime(20) } }
+        // Not far enough does nothing.
+        slide(0.12f); row.performTouchInput { up() }; settle(); assertEquals(before.entries.size, state().entries.size)
+        slide(-0.6f); picture("slide-away"); compose.onRoot().performTouchInput { up() }; settle()
+        assertEquals(before.entries.size - 1, state().entries.size); need("is gone"); picture("slide-gone")
+        tap("Undo"); assertEquals(before.summary.total to before.entries.size, state().summary.total to state().entries.size)
+        slide(0.6f); picture("slide-again"); compose.onRoot().performTouchInput { up() }; settle()
+        assertEquals(before.entries.size + 1, state().entries.size); need("once more today")
+    }
+
+    @Test fun billsAtAGlance() {
+        usualLife(); show(); press("Settings"); tap("Monthly bills"); picture("7-bills")
+        need("Rent"); tapLast("Rent"); tap("Skip this time")
+        assertEquals(java.time.LocalDate.of(2027, 3, 1), state().bills.single { it.name == "Rent" }.next)
+    }
+
+    @Test fun aQuestionCanBeClosed() {
+        life(opening); show()
+        say("bought some stuff"); need("How much was it?"); press("Close")
+        assertFalse(there("How much was it?")); assertEquals(opening.size, state().entries.size)
+    }
+
+    @Test fun notUnderstoodSavesNothing() {
+        life(opening); show()
+        say("good morning")
+        picture("chat-lost")
+        need("good morning"); need(model.reply.value!!.line!!)
+        assertEquals(4, state().entries.size)
+    }
+
+    @Test fun startingFromNothing() {
+        show()
+        tap("Bank"); tap("Next"); pad("50"); tap("Next"); pad("1200"); tap("Next"); tap("Cash")
+        assertEquals(125_000L, state().summary.total)
+        tap("“coffee 5”"); press("Save")
+        assertEquals(124_500L, state().summary.total)
+        need("Coffee")
+    }
+
+    @Test fun onlyCash() {
+        show()
+        tap("Next"); pad("50"); tap("Done")
+        assertEquals(listOf("Cash"), state().book.accounts.map { it.name })
+        picture("home-only-cash")
+        say("got my salary 300") // nowhere else it could have gone
+        assertEquals(35_000L, state().summary.total)
+        assertFalse(there("Where did"))
+    }
+
+    // ---- the number pad ----
+
+    @Test fun fourTouchesForACoffee() {
+        life(opening); show()
+        press("Number pad"); pad("5"); tapLast("Food")
+        assertEquals(Category.FOOD to 500L, latest().single().let { it.category to it.amount })
+        need("Written down")
+    }
+
+    @Test fun payFromSeveralPlacesByTouch() {
+        life(opening); show()
+        press("Number pad"); pad("100"); tap("Several places"); picture("5-entry-several")
+    }
+
+    @Test fun dinnerWithFriends() {
+        life(opening); show()
+        press("Number pad"); pad("90"); tap("With friends"); picture("5-entry-friends")
+    }
+
+    // ---- places ----
+
+    @Test fun theBalanceWasWrong() {
+        life(opening); show()
+        tap("Money"); tap("Cash"); tap("Fix the amount"); pad("300"); tapLast("That's right"); picture("6-place-why"); tapLast("I spent it and forgot to write it down")
+        assertEquals(30_000L to 4_000L, balance(cash) to state().summary.monthSpending)
+        tap("Fix the amount"); pad("500"); tapLast("That's right"); tapLast("The number was just wrong")
+        assertEquals(50_000L to 0L, balance(cash) to state().summary.monthIncome)
+    }
+
+    @Test fun placesComeAndGo() {
+        life(opening); show()
+        tap("Money"); tap("Add a place"); tapLast("App or online wallet"); picture("6-place-amount"); write("GCash", compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().lastIndex); pad("70"); tapLast("Add it")
+        val gcash = state().book.accounts.single { it.name == "GCash" }
+        assertEquals(AccountType.WALLET to 7_000L, gcash.type to balance(gcash))
+        assertEquals(0L, state().summary.monthIncome)
+        tap("GCash"); tap("Remove"); picture("6-place-remove"); tapLast("Move it to Bank")
+        assertEquals(417_000L, balance(bank))
+        assertTrue(state().book.accounts.none { it.name == "GCash" })
+        need("Where it is")
+    }
+
+    @Test fun movingMoneyByDraggingABlock() {
+        life(opening); show()
+        tap("Money")
+        fun middle(name: String) = compose.onAllNodes(androidx.compose.ui.test.hasText(name) and androidx.compose.ui.test.hasClickAction())[0].fetchSemanticsNode().boundsInRoot.center
+        val (bank, pocket) = middle("Bank") to middle("Cash")
+        compose.onRoot().performTouchInput { down(bank); advanceEventTime(900); moveTo((bank + pocket) / 2f); advanceEventTime(50); moveTo(pocket) }
+        picture("6-dragging")
+        compose.onRoot().performTouchInput { up() }; settle()
+        need("Move money"); need("Move 400"); picture("6-moving")
+        val before = balance(this.bank) + balance(cash)
+        compose.onAllNodes(androidx.compose.ui.test.hasText("Move ", substring = true) and androidx.compose.ui.test.hasText(" to Cash", substring = true))[0].performClick(); settle()
+        latest().single().let { assertEquals(listOf(Kind.TRANSFER, 2L, 1L), listOf(it.kind, it.account, it.toAccount)); assertTrue(it.amount > 0) }
+        assertEquals(before, balance(this.bank) + balance(cash))
+    }
+
+    @Test fun movingMoneyWithTheButton() {
+        life(opening); show()
+        tap("Money"); tap("Move money"); tapLast("Type it exactly, or add a fee"); picture("6-move-typed")
+    }
+
+    // ---- the month and the wheel ----
+
+    @Test fun draggingThroughTheMonth() {
+        usualLife(); show()
+        need("You have")
+        val graph = compose.onNodeWithContentDescription("Any day of the month")
+        graph.performTouchInput { down(centerRight - androidx.compose.ui.geometry.Offset(width * 0.3f, 0f)); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(-width * 0.05f, 0f)) }; up() }
+        settle(); need("You had"); picture("1-home-before")
+        graph.performTouchInput { click(centerRight - androidx.compose.ui.geometry.Offset(width * 0.1f, 0f)) }
+        settle(); need("You'd have"); picture("1-home-ahead")
+        tap("Back to today"); need("You have")
+    }
+
+    @Test fun turningTheWheel() {
+        usualLife(); show()
+        tap("Insights")
+        val wheel = compose.onNodeWithContentDescription("What it went on")
+        fun on() = wheel.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription]
+        val first = on()
+        // A quarter of a turn along the ring.
+        wheel.performTouchInput {
+            val r = width * 0.4f
+            fun at(degrees: Double) = center + androidx.compose.ui.geometry.Offset((r * kotlin.math.sin(Math.toRadians(degrees))).toFloat(), (-r * kotlin.math.cos(Math.toRadians(degrees))).toFloat())
+            down(at(90.0)); for (d in 85 downTo -60 step 5) moveTo(at(d.toDouble())); up()
+        }
+        settle(); assertTrue("$first and ${on()}", on() != first); picture("4-wheel-turned")
+        wheel.performTouchInput { click(center + androidx.compose.ui.geometry.Offset(width * 0.4f, 0f)) }
+        settle(); picture("4-wheel-touched")
+    }
+
+    @Test fun pickingAPalette() {
+        life(opening); show()
+        press("Settings"); tapLast("Dark"); tapLast("Oxblood"); picture("7-look")
+        assertEquals(Theme.OXBLOOD, state().settings.theme(12))
+        tapLast("Light"); tapLast("Dusk")
+        assertEquals(Theme.DUSK, state().settings.theme(23))
+        tapLast("By itself")
+        assertEquals(Theme.DUSK to Theme.OXBLOOD, state().settings.theme(12) to state().settings.theme(20))
+    }
+
+    // ---- people ----
+
+    @Test fun lendingAndGettingSomeBack() {
+        life(opening); show()
+        say("lent sam 30")
+        tap("Money"); find("Sam"); tap("Sam"); tap("Paid you back"); pad("10"); tapLast("Save")
+        assertEquals(listOf("Sam" to 2_000L), state().summary.owed)
+        assertEquals(0L, state().summary.monthIncome) // it was mine all along
+        assertEquals(32_000L, balance(cash))
+    }
+
+    // ---- history ----
+
+    @Test fun changingAndRemoving() {
+        life(opening); show()
+        say("coffee 5")
+        press("Close"); history(); tap("Coffee"); compose.onNode(hasSetTextAction()).performTextReplacement("iced latte"); tapLast("Save")
+        assertEquals("iced latte", latest().single().note)
+        tap("Iced latte"); press("Delete")
+        assertEquals(34_000L, balance(cash))
+        picture("2-history-empty")
+    }
+
+    @Test fun searching() {
+        usualLife(); show()
+        history(); write("concert"); picture("2-history-search")
+        need("Concert"); assertFalse(there("Sneakers"))
+    }
+
+    // ---- settings ----
+
+    @Test fun rules() {
+        life(opening); show()
+        press("Settings"); tap("What you pay with"); tapLast("Food"); tapLast("bKash"); picture("7-rules-one")
+        assertEquals(mapOf("#FOOD" to 4L), state().rules)
+        press("Back"); press("Back")
+        say("croissant 4")
+        assertEquals(4L, latest().single().account)
+        press("Settings"); tap("What you pay with"); tapLast("Food")
+    }
+
+    @Test fun hidingTheMoney() {
+        usualLife(); show()
+        press("Hide my money"); picture("home-hidden")
+        assertFalse(there("7,348"))
+    }
+
+    @Test fun everythingHasAName() {
+        usualLife(); show()
+        // Someone who can't see the screen must be able to use it: nothing that can be touched is nameless.
+        for (tab in Tab.entries) {
+            tapLast(tab.label)
+            val bad = compose.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().filter { n ->
+                n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).isNullOrEmpty() && n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).isNullOrEmpty() && SemanticsActions.SetText !in n.config
+            }
+            assertEquals("${tab.label}: ${bad.map { it.boundsInRoot }}", 0, bad.size)
+        }
+        assertNull(null)
+    }
+
+    @Test fun aPlaceThatIsNamedButNotThere() {
+        life(opening); show()
+        say("lunch 9 with nagad"); need("You have no Nagad here yet"); picture("place-missing")
+        tap("Add Nagad and take it from there")
+        assertEquals("Nagad", state().book.name(state().entries.single { it.note == "lunch" }.account))
+    }
+
+    @Test fun moneyOfOthers() {
+        life(opening, listOf(cash, bank, app.hishab.core.Account(9, "Trip", app.hishab.core.AccountType.HELD))); show(tab = Tab.MONEY)
+        find("Trip"); tap("Trip"); need("How it works"); picture("pot-empty")
+        tap("Money came in"); pad("40"); write("Sam"); tap("Save"); need("Sam paid in"); need("40\u00A0caps came in from 1")
+        tap("Pay someone"); pad("15"); write("Driver"); tap("Save"); need("15\u00A0caps handed out"); need("Share the list"); picture("pot")
+        assertEquals(2_500L, state().summary.held[9L])
+    }
+
+    @Test fun someoneWhoIsSlowerThanUsual() {
+        fun e(kind: Kind, amount: Long, days: Int) = Entry(kind, amount, 1, person = "Sam", at = ago(days))
+        life(opening + listOf(e(Kind.LEND, 500, 60), e(Kind.REPAY, 500, 57), e(Kind.LEND, 700, 50), e(Kind.REPAY, 700, 46), e(Kind.LEND, 900, 20))); show()
+        need("Sam usually pays back sooner"); picture("slow"); tap("Have a look"); need("Usually pays back within 4 days"); press("Back")
+        tap("Okay"); assertFalse(there("usually pays back sooner"))
+    }
+
+    // ---- sections of one's own ----
+
+    @Test fun ownSections() {
+        life(opening + listOf(Entry(Kind.EXPENSE, 4_000, 1, category = Category.HEALTH, note = "vet", at = ago(3)), Entry(Kind.EXPENSE, 900, 1, category = Category.FOOD, note = "cat food", at = ago(2)))); show()
+        press("Settings"); tap("Sections"); need("Something else"); picture("sections")
+        tap("Pets"); need("2 things from before fit here"); picture("section-pets")
+        tap("Move them here"); assertEquals(2, state().entries.count { it.category?.label == "Pets" })
+        press("Back"); tap("Something else"); write("Boat", 0); write("mooring, sails", 1); picture("section-new"); tap("Open it"); need("mooring  ✕"); picture("section-boat")
+        press("Back"); tap("Food"); write("Meals".drop(0), 0); press("Back")
+        press("Back"); press("Back")
+        say("kitten vaccine at the vet 30"); assertEquals("Pets", latest().single().category?.label)
+        say("mooring fee 80"); assertEquals("Boat", latest().single().category?.label); picture("section-receipt")
+        // Moved by hand twice, and it has understood.
+        say("tofu 5"); tapLast("Food"); picture("section-pick"); tapLast("Pets"); assertEquals("Pets", latest().single().category?.label)
+        say("tofu 6"); assertEquals("Pets", latest().single().category?.label)
+        // By just saying it.
+        say("add a section called coffee"); need("Coffee is there"); say("latte 5"); assertEquals("Coffee", latest().single().category?.label)
+        tap("Insights"); picture("section-insights")
+    }
+
+    @Test fun sectionsAreNotFixed() {
+        life(opening + listOf(Entry(Kind.EXPENSE, 900, 1, category = Category.FOOD, note = "lunch", at = ago(2)), Entry(Kind.EXPENSE, 1_200, 1, category = Category.FUN, note = "cinema", at = ago(1)))); show()
+        kotlinx.coroutines.runBlocking { store.changeSection(Category.FOOD, "Meals", "", emptyList()); store.removeSection(Category.FUN, null) }; settle()
+        assertEquals(listOf("Meals", "Other"), state().entries.filter { it.kind == Kind.EXPENSE }.sortedBy { it.at }.map { it.category?.label })
+        say("pizza 8"); assertEquals("Meals", latest().single().category?.label)
+        assertFalse(state().book.kinds.any { it.label == "Fun" })
+        // A backup keeps all of it.
+        kotlinx.coroutines.runBlocking { val all = store.export()!!; store.import(all) }
+        assertEquals(listOf("Meals", "Travel"), state().book.kinds.take(2).map { it.label }); assertEquals(2, state().entries.count { it.category?.label == "Meals" })
+    }
+
+    // ---- a month that is over ----
+
+    @Test fun lookingBack() {
+        val month = today.withDayOfMonth(1).minusMonths(1)
+        fun buy(day: Int, amount: Long, kind: Category, note: String, back: Long = 0) = Entry(Kind.EXPENSE, amount, 1, category = kind, note = note, at = at(month.minusMonths(back).withDayOfMonth(day)))
+        life(opening + listOf(
+            Entry(Kind.INCOME, 300_000, 2, note = "Salary", at = at(month)), buy(1, 90_000, Category.BILLS, "Rent"), buy(3, 1_200, Category.FOOD, "Coffee"), buy(6, 1_200, Category.FOOD, "Coffee"),
+            buy(9, 1_300, Category.FOOD, "Coffee"), buy(12, 42_000, Category.SHOPPING, "Winter coat"), buy(20, 8_000, Category.TRANSPORT, "Train"),
+            buy(1, 90_000, Category.BILLS, "Rent", 1), buy(8, 31_000, Category.FOOD, "Groceries", 1),
+        ))
+        show(tab = Tab.INSIGHTS)
+        find("Month by month")
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("What you spent each month"))[0].performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.5f, height * 0.6f)) }; settle()
+        val name = month.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
+        find("Look back at $name"); tap("Look back at $name")
+        need("What you spent"); picture("back-1")
+        tap("Next"); need("Most of it went to"); picture("back-2")
+        tap("Next"); need("What changed the most"); picture("back-3")
+        tap("Next"); need("Coffee"); picture("back-4")
+        tap("Next"); need("What you kept"); picture("back-5")
+        tap("Done"); assertFalse(there("What you kept"))
+    }
+
+    @Test fun theAmountOnTheReceiptCanBeTouched() {
+        life(opening); show()
+        write("lunch 9 bkash"); picture("typing-lights-up"); press("Save")
+        tapLast("9\u00A0caps"); need("Winter coat".take(0) + "What happened"); picture("fix-amount")
+        pad("5"); tap("Save")
+        assertEquals(9_500L, latest().single().amount)
+    }
+}
+private fun <T> androidx.compose.ui.semantics.SemanticsConfiguration.getOrNull(key: androidx.compose.ui.semantics.SemanticsPropertyKey<T>): T? = getOrElseNullable(key) { null
+}

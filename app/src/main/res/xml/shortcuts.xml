@@ -1,0 +1,5 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="add" android:enabled="true" android:icon="@drawable/ic_plus" android:shortcutShortLabel="@string/add">
+        <intent android:action="app.hishab.ADD" android:targetPackage="@string/package_name" android:targetClass="app.hishab.MainActivity" />
+    </shortcut>
+</shortcuts>

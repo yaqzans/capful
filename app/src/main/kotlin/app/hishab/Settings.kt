@@ -1,0 +1,66 @@
+package app.hishab
+
+import app.hishab.core.Layout
+import app.hishab.core.Shown
+
+/** What the owner chose. Everything has a default, so an empty map is fine. */
+class Settings(private val values: Map<String, String> = emptyMap()) {
+    val layout: List<Shown> = Layout.read(values[Store.LAYOUT])
+    val look: Look = Look.entries.find { it.name == values[Store.LOOK] } ?: Look.AUTO
+
+    /** One for the day and one for the evening. */
+    val day: Theme = Theme.entries.find { it.name == values[DAY] && !it.night } ?: Theme.SADDLE
+    val evening: Theme = Theme.entries.find { it.name == values[EVENING] && it.night } ?: Theme.HEARTH_NIGHT
+    fun theme(hour: Int): Theme = if (look.night(hour)) evening else day
+
+    /** Reminders and guesses that were turned down. */
+    val no: Set<String> = values[Store.NO].orEmpty().split("|").filter { it.isNotEmpty() }.toSet()
+    val hidden: Boolean = values[HIDDEN] == "yes"
+    val weekly: Boolean = values[WEEKLY] != "no"
+    val sound: Boolean = values[SOUND] != "no"
+    val messages: Boolean = values[MESSAGES] == "yes"
+
+    /** The day someone said they would pay back, or the owner has to. */
+    fun due(person: String): java.time.LocalDate? = values[dueKey(person)]?.toLongOrNull()?.let(java.time.LocalDate::ofEpochDay)
+
+    /** The most someone wants to spend on one kind in a month, if they set that. */
+    fun limit(kind: app.hishab.core.Category): Long? = values[limitKey(kind)]?.toLongOrNull()?.takeIf { it > 0 }
+
+    /** The file backups go to, the last time that worked, and since when it has not. */
+    val backupTo: String? = values[BACKUP_TO]?.ifEmpty { null }
+
+    /** The Google account the backup goes to, whether Google wants to see its owner again, and what another phone left there. */
+    val driveAccount: String? = values[DRIVE_ACCOUNT]?.ifEmpty { null }
+    val driveAsks: Boolean = values[DRIVE_ASKS] == "yes"
+    val driveOther: Triple<Long, Int, String>? = values[DRIVE_OTHER]?.split("|")?.takeIf { it.size >= 3 }?.let { Triple(it[0].toLongOrNull() ?: 0, it[1].toIntOrNull() ?: 0, it[2]) }
+    val backedUp: Long? = values[BACKED_UP]?.toLongOrNull()
+    val failingSince: Long? = values[FAILING_SINCE]?.toLongOrNull()
+
+    companion object {
+        /** One on each line: how it is written down, and the words that were given for it. */
+        fun sections(text: String?): List<app.hishab.core.OwnSection> = text.orEmpty().lines().filter { it.startsWith("+") }.map { l -> app.hishab.core.OwnSection(app.hishab.core.Category.valueOf(l.substringBefore('\t')), l.substringAfter('\t', "").split(",").filter { it.isNotBlank() }) }
+        fun write(all: List<app.hishab.core.OwnSection>) = all.joinToString("\n") { "${it.kind.name}\t${it.words.joinToString(",") { w -> w.replace(Regex("[,\t\n]"), " ").trim() }}" }
+        fun without(text: String?) = text.orEmpty().split("|").filter { it.isNotEmpty() }.map(app.hishab.core.Category::valueOf).toSet()
+
+        fun dueKey(person: String) = "due." + person.trim().lowercase()
+        fun limitKey(kind: app.hishab.core.Category) = LIMIT + kind.name
+        const val LIMIT = "limit."
+        const val DAY = "theme.day"
+        const val EVENING = "theme.evening"
+        const val HIDDEN = Store.PHONE_ONLY + "hidden"
+        const val SOUND = Store.PHONE_ONLY + "sound"
+        const val WEEKLY = "weekly"
+        const val MESSAGES = Store.PHONE_ONLY + "messages"
+        const val BACKUP_TO = Store.PHONE_ONLY + "backup"
+        const val DRIVE_ACCOUNT = Store.PHONE_ONLY + "drive"
+        const val DRIVE_ASKS = Store.PHONE_ONLY + "driveAsks"
+        const val DRIVE_OTHER = Store.PHONE_ONLY + "driveOther"
+        const val DRIVE_SEEN = Store.PHONE_ONLY + "driveSeen"
+        const val DRIVE_SUM = Store.PHONE_ONLY + "driveSum"
+        const val BACKED_UP = Store.PHONE_ONLY + "backedUp"
+        const val FAILING_SINCE = Store.PHONE_ONLY + "failingSince"
+
+        /** The last bill or week a reminder was shown for, so nothing is said twice. */
+        const val TOLD = Store.PHONE_ONLY + "told"
+    }
+}

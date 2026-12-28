@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Only in the test build. Checks what the phone hears, without a sound. -->
+        <activity android:name=".VoiceLab" android:exported="true" />
+    </application>
+</manifest>
