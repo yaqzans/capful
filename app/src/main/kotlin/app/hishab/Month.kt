@@ -407,7 +407,7 @@ internal fun ColumnScope.SpentSheet(state: HomeState, open: (Over) -> Unit, onAl
     val today = remember(state.entries, state.today) { state.entries.filter { state.day(it) == state.today && it.spending > 0 }.sortedByDescending { it.spending } }
     val usual = state.ahead.everyday; val spent = state.summary.todaySpending
     Text("Spent today", color = colors.dim, style = Type.small)
-    Text(state.sum(spent), style = Type.total)
+    Text(state.sum(spent), style = Type.total, maxLines = 1, softWrap = false, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(20.sp, Type.total.fontSize, 2.sp))
     Text(
         if (today.isEmpty()) "Nothing yet. What you write down today shows up here." else if (usual <= 0) "${today.size} ${if (today.size == 1) "thing" else "things"} so far." else (if (spent <= usual) "Less" else "More") + " than an ordinary day, which is about ${state.sum(usual)}.",
         Modifier.padding(top = 2.dp, bottom = 8.dp), colors.dim, style = Type.small,

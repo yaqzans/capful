@@ -154,7 +154,7 @@ data class HomeState(
     }
 
     /** What can be spent: still today, once something was chosen, and otherwise on any day. */
-    val safe: Long by lazy { if (settings.choice != null) maxOf(plan.left, 0) else ahead.aDay }
+    val safe: Long by lazy { if (settings.choice != null) maxOf(plan.left, 0) else if (ahead.by == (if (plan.comes != null) Ahead.By.INCOME else Ahead.By.MONTH)) plan.even else ahead.aDay }
     val safeWhen: String get() = if (settings.choice != null) "today" else "a day"
     val months: List<MonthView> by lazy { Months.view(entries, today, zone) }
 

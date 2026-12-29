@@ -127,7 +127,7 @@ class ThemesTest : Screens() {
         // Settings, every page.
         up(); top(); press("Settings"); look("settings"); down(); look("settings-more"); up()
         for (page in listOf("What you pay with", "Monthly bills", "Home screen", "Backup", "Currency")) { tap(page); look("settings-" + page.lowercase().replace(' ', '-')); press("Back") }
-        tap("Budget"); look("budget-1"); tap("Next"); look("budget-2"); tap("Next"); look("budget-choose"); tap("Use this"); look("budget"); down(); look("budget-more"); find("Set one"); tap("Set one"); tap("Food"); look("budget-limit"); tap("Set this limit"); look("budget-limits"); press("Back"); find("Save for something"); tap("Save for something"); write("Laptop"); pad("900"); look("goal-new"); tap("Save"); find("Laptop"); look("budget-goal"); up(); press("Back")
+        tap("Budget"); look("budget-1"); tap("Next"); look("budget-2"); tap("Next"); look("budget-choose"); tap("Use this"); need("Each month"); look("budget"); down(); look("budget-more"); find("Set one"); tap("Set one"); tap("Food"); look("budget-limit"); tap("Set this limit"); look("budget-limits"); press("Back"); find("Save for something"); tap("Save for something"); write("Laptop"); pad("900"); look("goal-new"); tap("Save"); find("Laptop"); look("budget-goal"); up(); press("Back")
         press("Back"); need("Today"); find("Your plan"); look("home-budget"); find("You can spend"); tap("You can spend"); look("home-spend"); press("Close"); find("At this pace"); tap("At this pace"); look("home-end"); press("Close"); find("Spent"); tap("Spent"); look("home-spent"); press("Close")
         }
 

@@ -30,7 +30,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 private fun HomeState.f(minor: Long) = if (settings.hidden) HIDDEN else book.money.format(minor)
-private fun HomeState.said(m: YearMonth) = m.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + if (m.year != today.year) " ${m.year}" else ""
+internal fun HomeState.said(m: YearMonth) = m.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + if (m.year != today.year) " ${m.year}" else ""
 
 /** What is being saved for, how far it is, and what it takes. On the budget page, because it is the reason to have one. */
 @Composable

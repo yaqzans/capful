@@ -36,7 +36,8 @@ class Plan(
     /** Somebody who began on the 20th has no first twenty days to make up for. */
     private val start = maxOf(first, dated.minOfOrNull { it.first } ?: today)
     private val whole = today.lengthOfMonth().toLong()
-    private val part = end.toEpochDay() - start.toEpochDay() + 1
+    /** How many days of this month count. */
+    val part: Long = end.toEpochDay() - start.toEpochDay() + 1
     /** Today counts: there is still something to spend. */
     val daysLeft: Long = end.toEpochDay() - today.toEpochDay() + 1
     private fun share(month: Long) = month * part / whole
@@ -60,6 +61,8 @@ class Plan(
     val rest: Long = (if (comes != null) comes - fixed
         // What there was this morning, with what went into savings this month: that was not spent.
         else ahead.spendable + spentToday + maxOf(saved, 0) - due(today.plusDays(Ahead.MONTH - 1))).coerceAtLeast(0)
+    /** Bills of the next thirty days: what has to stay when nobody knows what comes in. */
+    val toCarry: Long = due(today.plusDays(Ahead.MONTH - 1))
     val save: Long = choice?.save?.let { minOf(it, rest) } ?: choice?.spend?.let { (rest - it).coerceAtLeast(0) } ?: 0
     /** Theirs to spend in a whole month. */
     val yours: Long = minOf(choice?.spend ?: Long.MAX_VALUE, rest - save)
@@ -67,12 +70,17 @@ class Plan(
     val short: Long = ((choice?.save ?: 0) + (choice?.spend ?: 0) - rest).coerceAtLeast(0)
     /** Neither spent nor saved: only when both were chosen and there is more than that. */
     val extra: Long = if (choice?.both == true) (rest - save - yours).coerceAtLeast(0) else 0
-    /** The same for every day of a month. */
-    val even: Long = neat(yours / 30)
+    /** The same for every day of a month: what was chosen, over its days. Only the choice moves it, so on a slider more always means more. */
+    val even: Long = neat(yours / whole)
+    /** Another way to share out the same: more for one takes what is left over first, and then from the other one. What isn't given out stays where it is. */
+    fun split(savings: Boolean, to: Long): Choice {
+        val now = to.coerceIn(0, rest); val other = minOf(if (savings) yours else save, rest - now)
+        return if (savings) Choice(now, other) else Choice(other, now)
+    }
 
     // ---- how it goes
-    /** What should be saved in what is left of this month. In the first one only its part. */
-    val saveNow: Long = if (comes == null) save else share(save)
+    /** What should be saved this month: what they said, also when they began on the 29th. */
+    val saveNow: Long = save
     val toSave: Long = (saveNow - saved).coerceAtLeast(0)
 
     /** Still to spend in what is left of the month. */
@@ -81,6 +89,8 @@ class Plan(
         // Pay that varies: what is there now already has everything taken off that was spent. It has to last thirty days from today.
         if (comes != null) byMonth else ((rest - save) * daysLeft / Ahead.MONTH - spentToday).let { if (choice?.spend != null) minOf(it, byMonth) else it }
     }
+    /** There is less in the places they pay from than the plan would allow. */
+    var cashTight = false; private set
     /** What today is good for, as it was this morning. */
     val day: Long = run {
         val dawn = monthLeft + spentToday
@@ -89,7 +99,10 @@ class Plan(
         val byDay = if (yours > 0) minOf(byPlan, yours * 2 / whole) else 0
         // And it can't be more than there is, with the bills and the savings still to go. Until payday, or for a month when it's unknown what comes then.
         val days = if (comes == null) maxOf(ahead.nights, Ahead.MONTH) else ahead.nights
-        val byCash = (ahead.spendable + spentToday - ahead.due - (if (choice?.save != null) toSave else 0)) / days
+        // In the month they began only its part is held back: the pay that the rest comes from isn't there yet.
+        val held = if (choice?.save == null) 0 else if (began && comes != null) minOf(toSave, maxOf(share(save) - saved, 0)) else toSave
+        val byCash = (ahead.spendable + spentToday - ahead.due - held) / days
+        cashTight = byCash < byDay && byCash < yours / whole
         neat(minOf(byDay, byCash).coerceAtLeast(0))
     }
     /** Still to spend today. Below zero it is over. */
@@ -114,7 +127,7 @@ class Plan(
     /** How much of that will be in savings, when what is still missing this month goes there too. */
     val putAway: Long = shelves.sumOf { summary.accounts[it] ?: 0 } + (if (choice == null) 0 else toSave)
     /** What is kept of what comes in this month, going on like this. */
-    val keeps: Long? = if (comes == null || toCome == null) null else share(comes - fixed) - spent - toCome
+    val keeps: Long? = if (comes == null || toCome == null || began) null else share(comes - fixed) - spent - toCome
 
     // ---- sections
     val limits: List<Limit> = book.kinds.filter { it.base != Category.BILLS }.mapNotNull { k -> said(k)?.let { most -> Limit(k, most, month.sumOf { (_, e) -> if ((Months.kindOf(e) ?: Category.OTHER) == k) e.spending else 0 }) } }

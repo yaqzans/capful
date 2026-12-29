@@ -25,7 +25,7 @@ class PlanTest {
 
     @Test fun bothWaysAreOneChoice() {
         val none = plan(null); assertEquals(listOf(0L, 2_100_000L), listOf(none.save, none.yours)); assertTrue(none.verdict, "saves nothing" in none.verdict)
-        val a = plan(save); val b = plan(Plan.Choice(spend = 1_600_000)); assertEquals(listOf(500_000L, 1_600_000L), listOf(a.save, a.yours)); assertEquals(listOf(a.save, a.yours, a.even), listOf(b.save, b.yours, b.even)); assertEquals("533 a day", 53_300L, a.even)
+        val a = plan(save); val b = plan(Plan.Choice(spend = 1_600_000)); assertEquals(listOf(500_000L, 1_600_000L), listOf(a.save, a.yours)); assertEquals(listOf(a.save, a.yours, a.even), listOf(b.save, b.yours, b.even)); assertEquals("516 a day in a month of 31", 51_600L, a.even)
         // More than there is: said, and not hidden.
         plan(Plan.Choice(save = 2_500_000)).let { assertEquals(2_100_000L, it.save); assertEquals(400_000L, it.short); assertTrue(it.verdict, "The most is" in it.verdict) }
         assertEquals(400_000L, plan(Plan.Choice(spend = 2_500_000)).short)
@@ -33,7 +33,7 @@ class PlanTest {
 
     /** "Spend 5,000 and save 5,000": are both possible, and what stays over? */
     @Test fun bothNumbersAtOnce() {
-        val a = plan(Plan.Choice(save = 500_000, spend = 500_000)); assertEquals(listOf(500_000L, 500_000L, 0L, 1_100_000L), listOf(a.save, a.yours, a.short, a.extra)); assertEquals("166 a day", 16_600L, a.even)
+        val a = plan(Plan.Choice(save = 500_000, spend = 500_000)); assertEquals(listOf(500_000L, 500_000L, 0L, 1_100_000L), listOf(a.save, a.yours, a.short, a.extra)); assertEquals("161 a day", 16_100L, a.even)
         val b = plan(Plan.Choice(save = 1_000_000, spend = 1_300_000)); assertEquals("saving goes first", listOf(1_000_000L, 1_100_000L, 200_000L, 0L), listOf(b.save, b.yours, b.short, b.extra)); assertTrue(b.verdict, "Both together" in b.verdict)
         val c = plan(Plan.Choice(save = 200_000, spend = 300_000), old + buy(LocalDate.of(2026, 12, 4), 5_000)); assertTrue(c.tight); assertTrue(c.verdict, "2,000 more than the" in c.verdict)
     }
@@ -68,13 +68,39 @@ class PlanTest {
     /** Somebody who starts on the 29th isn't given a whole month for three days. */
     @Test fun theFirstMonth() {
         val on = LocalDate.of(2026, 12, 29); val new = listOf(Entry(Kind.OPENING, 5_000_000, 2, at = at(on)))
-        val a = plan(save, new, on = on); assertTrue(a.began); assertEquals("three days of 516", 1_600_000L * 3 / 31 / 3 / 100 * 100, a.day); assertEquals(500_000L * 3 / 31, a.saveNow)
+        val a = plan(save, new, on = on); assertTrue(a.began); assertEquals("three days of 516", 1_600_000L * 3 / 31 / 3 / 100 * 100, a.day); assertEquals("5,000 is 5,000, not three days of it", 500_000L, a.saveNow)
+    }
+
+    /** Began on the 29th with 3,300 to pay from after the rent, 20,000 comes in on the 28th: the savings of a whole month aren't held back in its last two days. */
+    @Test fun theLastDaysOfTheFirstMonth() {
+        val on = LocalDate.of(2026, 12, 30); val new = listOf(Entry(Kind.OPENING, 1_260_000, 2, at = at(on.minusDays(1))), buy(on.minusDays(1), 260))
+        val p = plan(Plan.Choice(350_000, 500_000), new, 2_000_000, on = on); assertTrue("${p.day}", p.day >= 10_000); assertEquals(350_000L, p.toSave)
+    }
+
+    /** Every place of both sliders, for somebody who began on the 29th, spent 260 and has 10,149 to share out: more to spend is never less a day. */
+    @Test fun theSlidersMakeSense() {
+        val on = LocalDate.of(2026, 12, 29); val new = listOf(Entry(Kind.OPENING, 5_000_000, 2, at = at(on)), buy(on, 260))
+        for (income in listOf<Long?>(1_914_900, null)) {
+            val base = plan(Plan.Choice(save = 300_000), new, income, on = on, paid = if (income == null) Payday.Never else Payday.Monthly(28)); val rest = base.rest
+            if (income != null) assertEquals(1_014_900L, rest)
+            var before: Plan? = null
+            for (n in 0..rest step rest / 60) {
+                val p = base.having(base.split(true, n)); assertEquals("all of it is somewhere", rest, p.save + p.yours + p.extra); assertEquals(0L, p.short); assertEquals(n, p.save)
+                before?.let { b -> assertTrue("$n: ${b.even} then ${p.even}", p.even <= b.even); assertTrue("$n: ${b.left} then ${p.left}", p.left <= b.left); assertTrue(p.next <= b.next) }; before = p
+                // Going back to it changes nothing.
+                assertEquals(listOf(p.save, p.yours, p.extra), p.having(p.split(false, p.yours)).let { listOf(it.save, it.yours, it.extra) })
+            }
+            // 3,000 and 3,000: the rest is left over, and neither changes the other until there is nothing left to take.
+            val both = base.having(Plan.Choice(300_000, 300_000)); assertEquals(rest - 600_000, both.extra)
+            val more = both.having(both.split(true, rest - 200_000)); assertEquals(listOf(rest - 200_000, 200_000L, 0L), listOf(more.save, more.yours, more.extra))
+            assertEquals("nothing to spend is nothing a day", 0L, base.having(base.split(true, rest)).even)
+        }
     }
 
     /** Nobody knows what comes in: then it goes by what is there, for a month. */
     @Test fun whenPayVaries() {
         val on = LocalDate.of(2026, 12, 29); val new = listOf(Entry(Kind.OPENING, 3_900_000, 2, at = at(on)))
-        val none = plan(null, new, null, on = on, paid = Payday.Never); assertNull(none.comes); assertEquals("39,000 less the rent, over thirty days", 100_000L, none.even)
+        val none = plan(null, new, null, on = on, paid = Payday.Never); assertNull(none.comes); assertEquals("39,000 less the rent, over the month", 96_700L, none.even)
         val a = plan(save, new, null, on = on, paid = Payday.Never); assertEquals(2_500_000L, a.yours); assertTrue("${a.day}", a.day in 70_000L..83_400L)
         val more = plan(save, new + Entry(Kind.INCOME, 1_200_000, 2, at = at(on)), null, on = on, paid = Payday.Never); assertTrue("more came in", more.yours > a.yours)
         // Putting the 5,000 aside is what was planned, so today stays what it was. And what was spent is off already, not twice.

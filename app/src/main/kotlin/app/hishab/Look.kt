@@ -209,7 +209,7 @@ private fun Color.turned(degrees: Float): Color = seen().let { (l, a, b) ->
     val r = degrees * PI.toFloat() / 180
     Color(l, 0.85f * (a * cos(r) - b * sin(r)), 0.85f * (a * sin(r) + b * cos(r)), 1f, ColorSpaces.Oklab).convert(ColorSpaces.Srgb).let { Color(it.red.coerceIn(0f, 1f), it.green.coerceIn(0f, 1f), it.blue.coerceIn(0f, 1f)) }
 }
-private fun colour(c: Color): Float = c.seen().let { hypot(it[1], it[2]) }
+internal fun colour(c: Color): Float = c.seen().let { hypot(it[1], it[2]) }
 
 /** Whether [c] can lie on [ground]: clearly lighter or darker, or a little closer when it is another colour altogether. */
 internal fun clear(c: Color, ground: Color): Boolean {
