@@ -99,7 +99,7 @@ class Chat(private val store: Store, private val now: () -> Long) {
 
     /** What saying this would do, without doing it. Null for a question and for nothing at all. */
     fun peek(state: HomeState, text: String): Talk.Heard? {
-        if (text.isBlank() || keeping(state, text) != null) return null
+        if (text.isBlank() || keeping(state, text) != null || wish(state, text) != null) return null
         message(state, text)?.let { return it }
         if (waiting == null && state.answer(text) != null) return null
         return understand(state, text, false)
@@ -107,6 +107,8 @@ class Chat(private val store: Store, private val now: () -> Long) {
 
     /** "I want to save 300 a month" is a budget, not something that happened. */
     private fun keeping(state: HomeState, text: String): Long? = KEEP.matchEntire(text.trim().trimEnd('.', '!'))?.let { state.book.money.parse(it.groupValues[1].replace(",", "")) }?.takeIf { it > 0 }
+
+    private fun wish(state: HomeState, text: String) = if (waiting != null) null else app.hishab.core.Wish.read(text, state.book.money, state.today, state.goals)
 
     private fun tell(text: String, line: String) = Reply(text, Reply.Tone.TOLD, line = line).copy(at = now()).also { reply.value = it }
 
@@ -126,6 +128,28 @@ class Chat(private val store: Store, private val now: () -> Long) {
             store.set(Settings.KEEP, keep.toString())
             val new = store.state.first()?.budget
             return tell(text, "Okay, you're keeping ${money.format(keep)} a month." + (if (new?.ready == true) " You can spend ${money.format(new.aDay)} a day." else " In a few days I know enough to tell you what you can spend."))
+        }
+        wish(state, text)?.let { w ->
+            val money = state.book.money
+            when (w) {
+                is app.hishab.core.Wish.Put -> {
+                    val saved = store.aside(listOf(w.goal.name to w.amount), null)
+                    val now = store.state.first() ?: state
+                    val there = w.goal.saved(now.entries, now.shelves)
+                    last = saved; lastAt = now(); waiting = null; counted = emptyList(); changed = null; before = text
+                    return Reply(text, Reply.Tone.DONE, saved, if (there >= w.goal.amount) "${w.goal.name} is there!" else "${money.format(there)} of ${money.format(w.goal.amount)} for ${w.goal.name}").copy(at = now()).also { reply.value = it }
+                }
+                is app.hishab.core.Wish.Save -> {
+                    val old = state.goals.find { it.name.equals(w.goal.name, true) }
+                    store.setGoal(w.goal.copy(name = old?.name ?: w.goal.name, had = old?.had ?: 0), old?.name)
+                    val each = w.goal.monthly(w.goal.amount - w.goal.saved(state.entries, state.shelves), state.today)
+                    return tell(text, "Okay, ${money.format(w.goal.amount)} for ${w.goal.name}" + (if (each != null) ". That's ${money.format(each)} a month" else "") + (if (each != null && state.budget.ready && each > state.budget.most) ", more than you can spare now. Open Budget to see what works." else ". It's on your budget page."))
+                }
+                is app.hishab.core.Wish.Free -> {
+                    store.set(Settings.TRIALS, app.hishab.core.Trial.write(state.trials.filter { !it.name.equals(w.trial.name, true) } + w.trial))
+                    return tell(text, "Okay, ${w.trial.name} is free until ${state.sayDay(w.trial.ends).let { d -> if (d in setOf("Today", "Tomorrow")) d.lowercase() else d }}. I'll remind you the day before.")
+                }
+            }
         }
         SECTION.matchEntire(text.trim().trimEnd('.', '!'))?.let { m ->
             val name = (m.groupValues[1] + m.groupValues[2]).trim()

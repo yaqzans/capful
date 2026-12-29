@@ -41,11 +41,14 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
             line(R.drawable.ic_home, "Any day", "Drag the handle on the first page, back or ahead.")
             line(R.drawable.ic_bars, "What it went on", "Flick the wheel on Insights, or touch a part of it.")
             line(R.drawable.ic_savings, "Budget", "Say how much to keep each month. It works out what you can spend on what.")
+            line(R.drawable.ic_own_star, "Save for something", "“Save 1200 for a laptop by June”. The budget makes room for it.")
+            line(R.drawable.ic_own_gift, "Free trials", "“Netflix trial ends Friday”. It tells you the day before.")
             line(R.drawable.ic_day, "Your week", "A report on Insights, and as a notification on the day you pick.")
             line(R.drawable.ic_search, "Find something", "“coffee last week” in History.", last = true)
         }
         Section("Asking it") {
             line(R.drawable.ic_ask, "Type a question", "“Who owes me?”, “when did I last pay rent?”, “biggest thing this month?”")
+            line(R.drawable.ic_shopping, "Before you buy it", "“Can I afford shoes for 80?” It looks at your bills and your budget.")
             line(R.drawable.ic_bars, "Compare", "“Am I spending more than last month?”, also with a word: “on food”.")
             line(R.drawable.ic_swap, "Put many right at once", "“Move all pizza to eating out”. Say “undo” and they go back.", last = true)
         }

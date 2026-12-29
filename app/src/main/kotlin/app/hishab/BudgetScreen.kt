@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,6 +54,11 @@ internal fun Used(spent: Long, plan: Long, byNow: Long?, over: Boolean, modifier
 @Composable
 internal fun BudgetCard(state: HomeState, actions: Actions, open: (Over) -> Unit) {
     val b = state.budget
+    if (!b.ready) {
+        // Not enough to go by yet, but what is being saved for is there.
+        if (state.goals.isEmpty()) return
+        return Section("Saving for", action = "Open" to { open(Over.Budget) }) { state.goals.take(2).forEach { g -> GoalRow(state, g, actions, open) } }
+    }
     if (b.keep == null) {
         if (!b.ready || b.most <= 0 || "budget" in state.settings.no) return
         return Section("Want to keep some money?") {
@@ -61,6 +68,7 @@ internal fun BudgetCard(state: HomeState, actions: Actions, open: (Over) -> Unit
     }
     Section("Your budget", action = "Open" to { open(Over.Budget) }) {
         Column(Modifier.tap(give = 0.01f, label = "Open your budget") { open(Over.Budget) }.padding(start = Side, end = Side, bottom = 4.dp)) { Standing(state, b) }
+        state.goals.firstOrNull { it.saved(state.entries, state.shelves) < it.amount }?.let { GoalRow(state, it, actions, open) }
     }
 }
 
@@ -87,14 +95,15 @@ internal fun BudgetScreen(state: HomeState, actions: Actions, open: (Over) -> Un
         hint = "About is fine: your pay, and anything else you can count on.", enabled = (state.book.money.parse(text) ?: 0) > 0,
     )
     val ask = { text = b.income?.let(state.book.money::toTyped).orEmpty(); asking = true }
-    if (!b.ready) return Page("Budget", if (b.wait > 0) "Ready in ${if (b.wait == 1) "1 day" else "${b.wait} days"}. Until then, just write down what you spend." else "It starts with the first thing you write down.", onClose) {
+    if (!b.ready) return Page("Budget", if (b.wait > 0) "Ready in ${if (b.wait == 1) "1 day" else "${b.wait} days"}. Until then, just write down what you spend." else "It starts with the first thing you write down.", onClose) { Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        SavingFor(state, actions, open)
         Section("What it does") {
             Item({ Tile(R.drawable.ic_bars) }, "It learns what you usually spend", "Two weeks are enough. Nothing to fill in.")
             Item({ Tile(R.drawable.ic_savings) }, "You pick how much to keep", "With one slider. That's all there is to do.")
             Item({ Tile(R.drawable.ic_check) }, "It tells you what's left", "For the day and for each section, and what to skip when it goes too fast.", last = true)
         }
         Section("What comes in") { Item({ Tile(R.drawable.ic_money_in) }, b.income?.let(state::sum) ?: "Not known yet", "Each month, about", arrow = true, last = true, onClick = ask) }
-    }
+    } }
     if (choosing) Choosing(state, b, actions, ask, { choosing = false }, if (b.keep == null) onClose else ({ choosing = false })) else Running(state, b, actions, open, { choosing = true }, onClose)
 }
 
@@ -162,6 +171,7 @@ private fun Running(state: HomeState, b: Budget, actions: Actions, open: (Over) 
                 if (b.advice.isEmpty() || state.settings.hidden) Item({ Tile(R.drawable.ic_check) }, if (b.good) "Nothing. It fits." else "Go a little slower for a few days", if (b.good) "Carry on like this." else "Then it evens out by itself.", last = true)
                 else b.advice.forEach { a -> Item({ Tile(a.kind.icon) }, a.title, a.what, last = a == b.advice.last()) }
             } }
+            item { SavingFor(state, actions, open) }
             item { Section("Section by section") {
                 Text("The thin line is where today is.", Modifier.padding(start = Side, end = Side, bottom = 4.dp), colors.dim, style = Type.small)
                 b.parts.forEach { p ->

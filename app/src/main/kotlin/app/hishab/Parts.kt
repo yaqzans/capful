@@ -362,5 +362,8 @@ internal fun PickDay(current: LocalDate, allowed: (LocalDate) -> Boolean, onClos
     DatePickerDialog(
         onClose, colors = look, dismissButton = { TextButton(onClose) { Text("Cancel", style = Type.strong) } },
         confirmButton = { TextButton({ picker.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / day)) } }) { Text("OK", style = Type.strong) } },
-    ) { DatePicker(picker, colors = look, title = null, showModeToggle = false) }
+    ) { DatePicker(
+        picker, colors = look, title = null, showModeToggle = false,
+        headline = { Text(picker.selectedDateMillis?.let { LocalDate.ofEpochDay(it / day).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)) } ?: "Pick a day", Modifier.padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 14.dp), style = Type.title, maxLines = 1) },
+    ) }
 }

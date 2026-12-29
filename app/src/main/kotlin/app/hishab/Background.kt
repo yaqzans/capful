@@ -212,6 +212,11 @@ class DailyJob : JobService() {
                 }
             }
             if (hour in 9..20) {
+                // In time to stop it.
+                state.settings.trials.filter { it.ends in state.today..state.today.plusDays(1) && once("free ${it.name.lowercase()} ${it.ends}") }.forEach { t ->
+                    Reminders.show(context, 5000 + (t.name.lowercase().hashCode() and 0xFFF), "${t.name} is free until ${if (t.ends == state.today) "today" else "tomorrow"}", "Stop it in time if you don't want to pay${if (t.amount > 0 && !state.settings.hidden) " ${money.format(t.amount)}" else ""}.")
+                }
+                state.payday?.takeIf { once("pay ${it.id}") }?.let { Reminders.show(context, 3001, "Payday", if (state.settings.hidden) "Put something aside before it gets spent?" else "Put ${money.format(state.toPutAside(it.amount).sumOf { p -> p.second })} aside before it gets spent?") }
                 // Said once, on the day that was picked for it.
                 (state.summary.owed.map { it to true } + state.summary.owes.map { it to false }).forEach { (who, theirs) ->
                     val (name, amount) = who

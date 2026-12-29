@@ -301,7 +301,7 @@ internal fun Entry.how(state: HomeState): String {
     return when (kind) {
         // Without a note the kind is already the title.
         Kind.EXPENSE -> listOfNotNull((category?.label ?: "No kind yet").takeIf { it != title(state.book) }, place, if (paidBack > 0) "${state.book.money.format(paidBack)} came back" else null).joinToString(" · ")
-        Kind.TRANSFER -> if (fee > 0) "Moved, ${state.book.money.format(fee)} fee" else "Moved"
+        Kind.TRANSFER -> if (fee > 0) "Moved, ${state.book.money.format(fee)} fee" else if (state.goals.any { it.name.equals(note, true) }) "For ${note.lowercase()}" else "Moved"
         Kind.INCOME, Kind.REPAY, Kind.BORROW -> "Into $place"
         Kind.LEND, Kind.PAY_BACK -> if (kind == Kind.LEND && note.isNotEmpty()) "For ${note.lowercase()}" else "From $place"
         Kind.OLD_LOAN, Kind.OLD_DEBT -> "From before"

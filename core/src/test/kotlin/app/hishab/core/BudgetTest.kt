@@ -54,12 +54,31 @@ class BudgetTest {
         assertEquals(Budget.State.FINE, budget(life(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 4, 3)), 600, day = LocalDate.of(2026, 4, 3)).part(Category.BILLS)!!.state)
     }
 
+    /** Two sections over in a month that still fits are one sentence, not two. */
+    @Test fun overButItFits() {
+        val all = life(LocalDate.of(2026, 1, 1), today) + buy(LocalDate.of(2026, 4, 10), 60, Category.SHOPPING, "bag") + buy(LocalDate.of(2026, 4, 11), 60, Category.FUN, "concert")
+        val b = budget(all, 100); assertTrue(b.good)
+        assertEquals(listOf("It still fits"), b.advice.map { it.title }); assertTrue(b.advice[0].what, "Shopping" in b.advice[0].what && "Fun" in b.advice[0].what)
+    }
+
     /** Something big that is over does not come again: a dentist of 150 costs 150, not 300. */
     @Test fun aBigThingOnce() {
         val all = life(LocalDate.of(2026, 1, 1), today) + buy(LocalDate.of(2026, 4, 10), 150, Category.HEALTH, "dentist")
         val with = budget(all, 200); val without = budget(life(LocalDate.of(2026, 1, 1), today), 200)
         assertEquals(15_000L, without.keeping - with.keeping)
         assertTrue(with.verdict, with.good); assertTrue("${with.keeping}", with.keeping in 20_000..32_000)
+    }
+
+    /** "Can I afford it" looks at the budget too, and at what it does to what is being saved for. */
+    @Test fun canIAffordIt() {
+        val all = listOf(Entry(Kind.OPENING, 900_000, 2, at = at(LocalDate.of(2025, 12, 31)))) + life(LocalDate.of(2026, 1, 1), today)
+        val b = budget(all, 500)
+        fun ask(q: String, goals: List<Goal> = emptyList()) = Ask(book, all, Ledger.summarize(all, today, zone), today, zone, emptyList(), b, goals).answer(q)!!
+        assertTrue(ask("can i afford shoes for 80"), ask("can i afford shoes for 80").startsWith("Yes, it fits."))
+        val much = ask("can i buy a phone for 900?", listOf(Goal("Trip", 300_000)))
+        assertTrue(much, much.startsWith("You have it, but it's ") && "instead of \$500" in much && "Trip takes about" in much)
+        assertTrue(ask("can i afford a car for 90000"), ask("can i afford a car for 90000").startsWith("Not without your savings"))
+        assertEquals("\$0 of \$3,000 saved for Trip, \$3,000 to go. At \$500 a month it's there in October", ask("how much have i saved for the trip?", listOf(Goal("Trip", 300_000))))
     }
 
     @Test fun aNewOwner() {

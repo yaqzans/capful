@@ -105,7 +105,7 @@ internal fun InsightsTab(state: HomeState, actions: Actions, open: (Over) -> Uni
                 }
             }
         }
-        if (state.budget.ready || state.settings.keep != null) item("budget") { BudgetInsight(state, open) }
+        if (state.budget.ready) item("budget") { BudgetInsight(state, open) }
         item("know") { WorthKnowing(state, actions, open, onLook) }
         if (m.kinds.isNotEmpty() && m.kinds[on].first != null) item("less") { SpendLess(state, months, m.kinds[on].first!!, actions) }
         if (state.entries.any { it.spending > 0 }) item("months") {

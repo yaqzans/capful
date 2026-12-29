@@ -127,7 +127,7 @@ class ThemesTest : Screens() {
         // Settings, every page.
         up(); top(); press("Settings"); look("settings"); down(); look("settings-more"); up()
         for (page in listOf("What you pay with", "Monthly bills", "Home screen", "Backup", "Currency")) { tap(page); look("settings-" + page.lowercase().replace(' ', '-')); press("Back") }
-        tap("Budget"); look("budget-choose"); tap("Use this budget"); look("budget"); down(); look("budget-more"); up(); press("Back")
+        tap("Budget"); look("budget-choose"); tap("Use this budget"); look("budget"); down(); look("budget-more"); find("Save for something"); tap("Save for something"); write("Laptop"); pad("900"); look("goal-new"); tap("Save"); find("Laptop"); look("budget-goal"); up(); press("Back")
         press("Back"); need("Today"); find("Your budget"); look("home-budget")
         }
 

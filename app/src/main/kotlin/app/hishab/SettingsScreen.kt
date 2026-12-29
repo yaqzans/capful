@@ -263,15 +263,15 @@ internal fun BackupScreen(state: HomeState, actions: Actions, onClose: () -> Uni
 }
 
 @Composable
-internal fun BillsScreen(state: HomeState, actions: Actions, onClose: () -> Unit) {
+internal fun BillsScreen(state: HomeState, actions: Actions, open: (Over) -> Unit, onClose: () -> Unit) {
     val money = state.book.money
     var editing by remember { mutableStateOf<Bill?>(null) }
-    var adding by rememberSaveable { mutableStateOf(state.bills.isEmpty()) }
+    var adding by rememberSaveable { mutableStateOf(state.bills.isEmpty() && state.trials.isEmpty()) }
     if (adding || editing != null) {
         BillScreen(
             state, editing, onSave = { actions.setBill(it); adding = false; editing = null },
             onDelete = { editing?.let { actions.deleteBill(it.id) }; editing = null },
-            onClose = { if (state.bills.isEmpty()) onClose() else { adding = false; editing = null } },
+            onClose = { if (state.bills.isEmpty() && state.trials.isEmpty()) onClose() else { adding = false; editing = null } },
         )
         return
     }
@@ -283,11 +283,12 @@ internal fun BillsScreen(state: HomeState, actions: Actions, onClose: () -> Unit
         }
         if (state.bills.isNotEmpty()) BillDays(state)
         LazyColumn(Modifier.weight(1f)) {
+            items(state.trials, key = { "free ${it.name}" }) { t -> Item({ Tile(R.drawable.ic_own_gift) }, t.name, "Free until ${state.sayDay(t.ends).let { if (it == "Today" || it == "Tomorrow" || it == "Yesterday") it.lowercase() else it }}", if (t.amount > 0) money.format(t.amount) else "", label = "Change", onClick = { open(Over.Free(t.name)) }) }
             items(state.bills, key = { it.id }) { b ->
                 Item({ Tile(b.category.icon) }, b.name, state.sayDay(b.next) + (if (b.every == Every.MONTH) "" else ", every ${b.every.label}") + ", ${state.book.name(b.account)}", money.format(b.amount), Modifier.animateItem(), last = b == state.bills.last(), arrow = true, onClick = { editing = b })
             }
         }
-        BigButton("Add a bill", Modifier.padding(Side, 12.dp)) { adding = true }
+        Row(Modifier.padding(Side, 12.dp), Arrangement.spacedBy(8.dp)) { BigButton("Add a bill", Modifier.weight(1f)) { adding = true }; BigButton("Free trial", Modifier.weight(1f), quiet = true) { open(Over.Free()) } }
     }
 }
 

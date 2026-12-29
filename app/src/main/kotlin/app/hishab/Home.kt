@@ -132,6 +132,8 @@ private fun TheOneNotice(state: HomeState, actions: Actions, open: (Over) -> Uni
                 R.drawable.ic_day, if (theirs) "${who.first} said they'd pay you back by now" else "Time to pay ${who.first} back", detail = money.format(who.second), onClick = { open(Over.Person(who.first)) },
             )
         }
+        state.trials.any { it.ends <= state.today.plusDays(1) } -> TrialNotice(state, state.trials.first(), actions, open)
+        state.payday != null -> PaydayNotice(state, actions)
         slow != null -> Notice(R.drawable.ic_people, "${slow.first} usually pays back sooner", detail = if (state.settings.hidden) "It has been longer than usual." else "${money.format(slow.second)} is still open, longer than usual.") {
             Chips(Modifier.padding(start = 34.dp, top = 10.dp)) {
                 Small("Have a look", true) { open(Over.Person(slow.first)) }
@@ -152,6 +154,9 @@ private fun TheOneNotice(state: HomeState, actions: Actions, open: (Over) -> Uni
             Notice(R.drawable.ic_bars, "$name in short", detail = if (state.settings.hidden) "Have a look back" else listOfNotNull("${money.format(gone.spent)} spent", than).joinToString(", ") + ".") {
                 Chips(Modifier.padding(start = 34.dp, top = 10.dp)) {
                     Small("Look back", true) { open(Over.Back(gone.month)) }
+                    // What was kept and is still lying around.
+                    val over = if (state.settings.hidden) 0 else minOf(app.hishab.core.Aside.leftover(state.entries, gone, state.zone, state.shelves), state.ahead.spendable - state.ahead.due) / money.one * money.one
+                    if (over >= 10 * money.one && state.settings.keep != null) Small("Put the ${money.format(over)} you kept aside") { actions.aside(state.toPutAside(over).let { p -> val rest = over - p.sumOf { it.second }; if (rest > 0) p + (null to rest) else p }); actions.turnDown("month ${gone.month}") }
                     Small("Okay") { actions.turnDown("month ${gone.month}") }
                 }
             }

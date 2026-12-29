@@ -137,6 +137,9 @@ class Budget(
 
     /** What can be done about what goes too fast, the most useful first. Never more than three things. */
     val advice: List<Advice> by lazy {
+        // Over here and there, but it fits as a whole: that is one thing to say, not one for each.
+        val over = parts.filter { it.state == State.OVER && it.plan > 0 }.sortedByDescending { it.spent - it.plan }
+        if (good && over.size > 1) return@lazy listOf(Advice(over[0].kind, "It still fits", over.map { it.kind.label }.let { it.dropLast(1).joinToString(", ") + " and " + it.last() } + " went over, and the rest has room for it. Nothing to do."))
         val month = dated.filter { it.first.year == today.year && it.first.month == today.month && it.first <= today }.map { it.second }
         parts.filter { it.state != State.FINE && it.plan > 0 }.map { p ->
             // At this pace, how much too much it would be on the last day.
@@ -158,6 +161,7 @@ class Budget(
                 fewer in 1..more && each > 0 -> "${often!!.last().note.replaceFirstChar { it.uppercase() }} is about ${f(each)} each time. Skip ${if (fewer == 1) "one" else "$fewer"} of them this month and it fits."
                 p.state == State.OVER && daysLeft > 1 -> "Try to spend nothing more on it for the last $daysLeft days, or take it from something else."
                 p.state == State.OVER -> "The month is almost over. Tomorrow it starts fresh."
+                p.left / daysLeft < money.one -> "Only ${f(p.left)} is left for the last $daysLeft days."
                 else -> "${f(p.left)} is left for $daysLeft days. That's ${f(p.left / daysLeft)} a day."
             })
         }

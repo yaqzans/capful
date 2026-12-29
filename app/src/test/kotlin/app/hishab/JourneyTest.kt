@@ -590,6 +590,53 @@ class JourneyTest : Screens() {
         tap("Home"); press("Settings"); tap("Budget"); tap("Stop using it"); assertNull(state().settings.keep)
     }
 
+    /** By typing and by hand: it is there, the budget makes room, and putting something aside brings it closer. */
+    @Test fun savingForSomething() {
+        usualLife(); show()
+        say("save 1200 for a laptop by june"); need("a month. It's on your budget page"); picture("goal-said")
+        val g = state().goals.single(); assertEquals("Laptop" to 120_000L, g.name to g.amount); assertEquals(java.time.LocalDate.of(2027, 6, 1), g.by); assertTrue(state().settings.keep!! > 0)
+        say("put 50 aside for the laptop"); need("50\u00A0caps of 1,200\u00A0caps for Laptop"); picture("goal-put")
+        assertEquals(5_000L, g.saved(state().entries, state().shelves)); assertEquals("Laptop", state().entries.first { it.kind == Kind.TRANSFER && it.note.isNotEmpty() }.note)
+        tap("Undo"); assertEquals(0L, g.saved(state().entries, state().shelves))
+        press("Settings"); tap("Budget"); find("Saving for"); picture("goal-budget"); tap("Put aside"); need("How much for Laptop?"); picture("goal-aside"); saveAside()
+        assertTrue(g.saved(state().entries, state().shelves) > 0)
+        press("Settings"); tap("Budget"); find("Something else"); tap("Something else"); need("What are you saving for?"); write("Trip"); pad("9000"); picture("goal-new"); tap("By when?"); picture("goal-day"); tap("OK"); need("more than you can spare"); picture("goal-much"); tap("Save")
+        assertEquals(listOf("Laptop", "Trip"), state().goals.map { it.name })
+        find("Laptop"); tap("Laptop"); need("Change Laptop"); compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("Notebook"); settle(); tap("Save"); assertTrue(state().goals.first { it.name == "Notebook" }.saved(state().entries, state().shelves) > 0)
+        press("Back"); press("Back"); say("how much have i saved for the notebook?"); need("saved for Notebook"); say("can i afford a phone for 900?"); need("more than your budget"); picture("goal-afford")
+    }
+    private fun saveAside() { compose.onAllNodes(hasText("aside", substring = true) and hasClickAction()).let { it[it.fetchSemanticsNodes().lastIndex] }.performClick(); settle() }
+
+    /** Pay came in today: one touch and part of it is away. And not asked twice. */
+    @Test fun payday() {
+        val pay = Entry(Kind.INCOME, 210_000, 2, note = "salary", at = ago(0, 9), picked = true)
+        life(usual + pay, everywhere, bills = bills, settings = mapOf(Settings.KEEP to "30000", Settings.GOALS to "Laptop\t120000\t${java.time.LocalDate.of(2027, 6, 1).toEpochDay()}\t0")); show()
+        need("Payday. Put 300\u00A0caps aside now?"); picture("payday"); val before = balance(savings); tap("Put it aside")
+        assertEquals(before + 30_000, balance(savings)); assertFalse(there("Payday.")); picture("payday-done"); tap("Undo"); need("Payday."); tap("Not this time"); assertFalse(there("Payday."))
+    }
+
+    /** What is left after the goals: a little goes to the first one, a lot stays free. */
+    @Test fun whatGoesWhere() {
+        fun parts(keep: Long) = HomeState.of(app.hishab.core.Book(app.hishab.core.Money("CAPS"), everywhere), usual, emptyMap(), java.time.Instant.ofEpochMilli(clock), java.time.ZoneOffset.UTC, Settings(mapOf(Settings.KEEP to "$keep", Settings.GOALS to "Laptop\t120000\t${java.time.LocalDate.of(2027, 6, 1).toEpochDay()}\t0"))).toPutAside(1_000_000)
+        assertEquals(listOf<Pair<String?, Long>>("Laptop" to 25_000L), parts(25_000)); assertEquals(listOf<Pair<String?, Long>>("Laptop" to 24_000L, null to 26_000L), parts(50_000)); assertEquals(24_000L, parts(0).sumOf { it.second })
+    }
+
+    /** Free for now. It is told in time, and it can become a bill. */
+    @Test fun freeTrials() {
+        usualLife(); show()
+        say("spotify trial ends tomorrow, then 11"); need("I'll remind you the day before"); press("Close"); need("Spotify is free until tomorrow"); picture("trial")
+        press("Settings"); tap("Monthly bills"); need("Free until"); picture("trial-bills"); tap("Free trial"); need("A free trial"); write("Gym"); picture("trial-new"); tap("Remind me"); assertEquals(listOf("Spotify", "Gym"), state().trials.map { it.name })
+        press("Back"); press("Back"); tap("I'll keep it"); assertEquals(listOf("Gym"), state().trials.map { it.name }); assertEquals(1_100L, state().bills.single { it.name == "Spotify" }.amount)
+    }
+
+    /** While dragging, last month's line comes up behind this one. */
+    @Test fun lastMonthBehindIt() {
+        usualLife(); show()
+        compose.onNodeWithContentDescription("Any day of the month").performTouchInput { down(Offset(width * 0.6f, height * 0.6f)); repeat(8) { moveBy(Offset(-14f, 0f)); advanceEventTime(30) } }
+        settle(); compose.mainClock.advanceTimeBy(400); need("A month before"); picture("graph-before")
+        compose.onNodeWithContentDescription("Any day of the month").performTouchInput { up() }; settle(); compose.mainClock.advanceTimeBy(400); assertFalse(there("A month before"))
+    }
+
     /** The first days there is nothing to go by yet, and it says so. */
     @Test fun aBudgetTooEarly() {
         life(opening + listOf(Entry(Kind.EXPENSE, 900, 1, category = Category.FOOD, note = "lunch", at = ago(3)))); show()

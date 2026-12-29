@@ -155,7 +155,7 @@ object QuickEntry {
     private fun spentToday(state: HomeState) = if (state.settings.hidden) "Write something down" else "${state.book.money.format(state.summary.todaySpending)} spent today"
 
     /** What is left to spend, once there is a week to go by. Before that the hint is more useful. */
-    private fun safe(state: HomeState): String? = state.ahead.takeIf { !state.settings.hidden && it.everyday > 0 && it.aDay > 0 }?.let { "About ${state.book.money.format(it.aDay)} a day is safe until ${if (it.payday != null) "payday" else "the month ends"}" }
+    private fun safe(state: HomeState): String? = state.ahead.takeIf { !state.settings.hidden && it.everyday > 0 && state.safe > 0 }?.let { "About ${state.book.money.format(state.safe)} a day is safe until ${if (it.payday != null) "payday" else "the month ends"}" }
 
     /** Does what a notification button asked for. */
     suspend fun handle(context: Context, store: Store, intent: Intent) {

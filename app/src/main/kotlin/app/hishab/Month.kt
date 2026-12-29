@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -116,7 +117,9 @@ internal fun MonthTop(state: HomeState, graph: Boolean, onHide: () -> Unit, onSe
             }
         }
         Column(Modifier.padding(start = Side, end = Side, top = 2.dp)) {
-            Text(if (today) "You have" else if (back > 0 || at < now) "You had" else "You'd have", color = colors.heroDim, style = Type.body)
+            // While the finger is on it, last month is there to hold it against.
+            val month = if (held && !hidden && back == 0) state.ahead.then(day.date.minusMonths(1)) else null
+            Text((if (today) "You have" else if (back > 0 || at < now) "You had" else "You'd have") + (month?.let { ". A month before: ${(if (it < 0) "−" else "") + money.plain(abs(it) / money.one * money.one)}" } ?: ""), color = colors.heroDim, style = Type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // One size for every day, so nothing jumps while dragging.
             val longest = remember(days) { days.maxOf { money.plain(it.total).length + if (it.total < 0) 1 else 0 } }
             AnimatedContent(hidden, transitionSpec = { (fadeIn(tween(260, 60)) + scaleIn(tween(260, 60), 0.94f, TransformOrigin(0f, 0.5f))) togetherWith (fadeOut(tween(150)) + scaleOut(tween(150), 0.97f, TransformOrigin(0f, 0.5f))) using null }, label = "hide") { dots -> if (dots) Text(HIDDEN, color = colors.onHero, style = Type.total)
@@ -128,7 +131,7 @@ internal fun MonthTop(state: HomeState, graph: Boolean, onHide: () -> Unit, onSe
             Text(under(state, day, if (back > 0) -1 else at - now), Modifier.padding(top = 3.dp), colors.heroDim, style = Type.small, maxLines = 1, autoSize = TextAutoSize.StepBased(10.sp, Type.small.fontSize, 0.5.sp), overflow = TextOverflow.Ellipsis)
         }
         if (graph && days.size > 1) {
-            MonthGraph(state, days, now, at, { held = it }) { from = it - now }
+            MonthGraph(state, days, now, at, { held = it }, before = held && !hidden && back == 0) { from = it - now }
             Strip(state, day)
         } else Box(Modifier.height(20.dp))
     }
@@ -155,7 +158,7 @@ internal fun under(state: HomeState, day: Ahead.Day, from: Int): String {
 }
 
 @Composable
-internal fun MonthGraph(state: HomeState, days: List<Ahead.Day>, now: Int, at: Int, onHold: (Boolean) -> Unit, onPick: (Int) -> Unit) {
+internal fun MonthGraph(state: HomeState, days: List<Ahead.Day>, now: Int, at: Int, onHold: (Boolean) -> Unit, before: Boolean = false, onPick: (Int) -> Unit) {
     val feel = LocalFeel.current
     val c = colors
     // A new owner has little to look back on, so there is only a week of room for it instead of a big empty space.
@@ -183,6 +186,14 @@ internal fun MonthGraph(state: HomeState, days: List<Ahead.Day>, now: Int, at: I
         Lines(days, now, empty, state.ahead.dear)
         // The first days there is hardly a line yet. It says what is going to be here instead of leaving a hole.
         if (now < 2 && at == now && roomy()) Text("Your line starts here and grows with every day.", Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = Side).width(176.dp), colors.heroDim, style = Type.small, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        // Last month's line comes up while dragging, and only when it fits on the same scale.
+        val then = remember(days, state.ahead) { days.map { state.ahead.then(it.date.minusMonths(1)) } }
+        val faint by animateFloatAsState(if (before && plan.fits(then)) 1f else 0f, tween(220), label = "before")
+        if (faint > 0f) Canvas(Modifier.fillMaxSize()) {
+            val path = Path(); var on = false
+            then.forEachIndexed { i, t -> if (t == null) on = false else { val x = plan.x(i, size.width); val y = plan.at(t, this); if (on) path.lineTo(x, y) else path.moveTo(x, y); on = true } }
+            clipRect(top = 2.dp.toPx(), bottom = size.height - 30.dp.toPx()) { drawPath(path, c.heroDim, alpha = faint, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Butt, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())))) }
+        }
         Canvas(Modifier.fillMaxSize()) {
             val here = plan.x(at, size.width)
             val up = plan.y(at, this)
@@ -213,6 +224,9 @@ private class Plan(private val days: List<Ahead.Day>, private val empty: Int) {
 
     fun x(i: Int, width: Float) = (i + empty + 0.5f) * (width / (days.size + empty))
     fun y(i: Int, unit: Density) = with(unit) { 16.dp.toPx() + (1 - (days[i].total - low) / span) * 78.dp.toPx() }
+    fun at(total: Long, unit: Density) = with(unit) { 16.dp.toPx() + (1 - (total - low) / span) * 78.dp.toPx() }
+    /** Whether most of another line can be seen next to this one. */
+    fun fits(other: List<Long?>) = other.count { it != null } >= 8 && other.filterNotNull().let { all -> all.count { it >= low - span * 0.6f && it <= low + span * 1.15f } * 10 >= all.size * 7 }
     /** Where zero is, when the line goes through it. */
     fun zero(unit: Density): Float? = with(unit) { if (low < 0 && low + span > 0) 16.dp.toPx() + (1 + low / span) * 78.dp.toPx() else null }
     fun bar(draw: DrawScope, i: Int, color: Color) = with(draw) {

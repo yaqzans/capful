@@ -38,6 +38,9 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
 
     /** The budget: how much to keep each month, and what comes in when they said so. */
     val keep: Long? = values[KEEP]?.toLongOrNull()
+    /** What is being saved for, and what is free until a day. */
+    val goals: List<app.hishab.core.Goal> = app.hishab.core.Goal.read(values[GOALS])
+    val trials: List<app.hishab.core.Trial> = app.hishab.core.Trial.read(values[TRIALS]).sortedBy { it.ends }
     val income: Long? = values[INCOME]?.toLongOrNull()?.takeIf { it > 0 }
 
     /** The file backups go to, the last time that worked, and since when it has not. */
@@ -61,6 +64,8 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
         const val LIMIT = "limit."
         const val KEEP = "budget.keep"
         const val INCOME = "budget.income"
+        const val GOALS = "goals"
+        const val TRIALS = "trials"
         const val DAY = "theme.day"
         const val EVENING = "theme.evening"
         const val HIDDEN = Store.PHONE_ONLY + "hidden"

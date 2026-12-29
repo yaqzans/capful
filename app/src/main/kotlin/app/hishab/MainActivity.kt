@@ -96,7 +96,7 @@ data class HomeState(
         )
     }
     val reader by lazy { MessageReader(book, parser, summary.owed.map { it.first }) }
-    private val ask by lazy { Ask(book, entries, summary, today, zone, bills, budget.takeIf { it.keep != null }) }
+    private val ask by lazy { Ask(book, entries, summary, today, zone, bills, budget.takeIf { it.keep != null }, goals) }
 
     /** What the owner said to always pay with: a note or "#FOOD", and the account. */
     val rules: Map<String, Long> = learned.mapNotNull { (key, l) -> l.account?.let { key to it } }.toMap()
@@ -109,6 +109,32 @@ data class HomeState(
     val placeMonths by lazy { app.hishab.core.PlaceMonth.of(entries, book.accounts, summary.accounts, today, zone) }
     val ahead by lazy { Ahead(book, entries, summary, bills, today, zone) }
     val budget by lazy { app.hishab.core.Budget(book, entries, bills, months, today, zone, settings.keep, settings.income, settings::limit) }
+
+    val goals get() = settings.goals
+    val trials get() = settings.trials
+    /** Where money is put away. */
+    val shelves: Set<Long> = book.accounts.filter { it.type == AccountType.SAVINGS }.map { it.id }.toSet()
+
+    /** Pay that just came in, when some of it should be put aside and hasn't been. */
+    val payday: Entry? by lazy {
+        if ((settings.keep ?: 0) <= 0 && goals.isEmpty()) null
+        else app.hishab.core.Aside.payday(entries, today, zone, budget.income, shelves)?.takeIf { "pay ${it.id}" !in settings.no && toPutAside(it.amount).isNotEmpty() }
+    }
+
+    /** What goes away and for what: what each goal takes, and the rest for the first one without a day. */
+    fun toPutAside(most: Long): List<Pair<String?, Long>> {
+        val left = goals.associate { it.name to it.amount - it.saved(entries, shelves) }.filterValues { it > 0 }
+        val needs = goals.mapNotNull { g -> left[g.name]?.let { l -> g.monthly(l, today)?.let { g.name to it } } }
+        val open = goals.firstOrNull { it.by == null && it.name in left }
+        return app.hishab.core.Goal.split(minOf(maxOf(settings.keep ?: 0, needs.sumOf { it.second }), most), needs).flatMap { (name, sum) ->
+            if (name != null || open == null) listOf(name to sum) else minOf(sum, left.getValue(open.name)).let { some -> listOf(open.name as String? to some, null to sum - some) }
+        }.filter { it.second > 0 }.let { parts ->
+            // A few left over are not worth a line of their own: they go to the first one.
+            val loose = parts.filter { it.first == null }.sumOf { it.second }; val first = parts.firstOrNull { it.first != null }
+            if (first == null || loose == 0L || loose * 5 >= parts.sumOf { it.second } || first.second + loose > left.getValue(first.first!!)) parts
+            else parts.filter { it.first != null }.map { if (it === first) it.first to it.second + loose else it }
+        }
+    }
 
     /** What can be spent today. With a budget, what is to be kept is not there to be spent. */
     val safe: Long by lazy { if (settings.keep != null && budget.ready) minOf(ahead.aDay, budget.aDay) else ahead.aDay }
@@ -216,6 +242,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app), Actions {
     override fun removeAccount(account: Account, to: Long?) = change { store.removeAccount(account, to) }
 
     override fun addPot(name: String, amount: Long) = change { store.addPot(name, amount) }
+    override fun aside(parts: List<Pair<String?, Long>>, from: Long?) = change { told(store.aside(parts, from), byHand = true) }
+    override fun setGoal(goal: app.hishab.core.Goal?, old: String?) = change { store.setGoal(goal, old) }
     override fun removePot(id: Long) = change { store.removePot(id) }
     override fun setLayout(layout: List<Shown>) = change { store.setLayout(layout) }
     override fun set(name: String, value: String?) = change { if (value == null) store.unset(name) else store.set(name, value) }

@@ -60,6 +60,11 @@ class Ahead(private val book: Book, private val entries: List<Entry>, private va
         }.toList().reversed()
     }
 
+    private val moved by lazy { dated.filter { it.first >= today.minusDays(120) }.groupBy({ it.first }, { it.second.moved() }).mapValues { it.value.sum() } }
+
+    /** What there was at the end of a day that is gone. Null before anything was written down. */
+    fun then(day: LocalDate): Long? = if (day < began || day > today || day < today.minusDays(119)) null else summary.total - moved.filterKeys { it > day }.values.sum()
+
     val days: List<Day> by lazy {
         val from = maxOf(began, today.minusDays(BACK))
         val change = dated.groupBy({ it.first }, { it.second.totalChange }).mapValues { it.value.sum() }

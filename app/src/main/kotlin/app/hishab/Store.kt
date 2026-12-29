@@ -489,6 +489,11 @@ class Store(private val database: HishabDatabase, private val now: () -> Long = 
             dao.multiplyBills(new.one / old.one)
             dao.settings().first().filter { it.name.startsWith(Settings.LIMIT) || it.name == Settings.KEEP || it.name == Settings.INCOME }.forEach { s -> s.value.toLongOrNull()?.let { dao.set(SettingRow(s.name, (it * (new.one / old.one)).toString())) } }
         }
+        if (new.one > old.one) {
+            val by = new.one / old.one
+            setting(Settings.GOALS)?.let { set(Settings.GOALS, app.hishab.core.Goal.write(app.hishab.core.Goal.read(it).map { g -> g.copy(amount = g.amount * by, had = g.had * by) })) }
+            setting(Settings.TRIALS)?.let { set(Settings.TRIALS, app.hishab.core.Trial.write(app.hishab.core.Trial.read(it).map { t -> t.copy(amount = t.amount * by) })) }
+        }
         dao.set(SettingRow(SCALE, new.scale.toString()))
         dao.set(SettingRow(CURRENCY, code))
     }
@@ -533,6 +538,34 @@ class Store(private val database: HishabDatabase, private val now: () -> Long = 
         dao.learned().first().filter { it.account == account.id }.forEach { if (it.category == null) dao.forget(it.word) else dao.learn(it.copy(account = null)) }
         dao.bills().first().filter { it.account == account.id }.forEach { b -> (to ?: state.first()?.book?.accounts?.firstOrNull { it.id != account.id }?.id)?.let { dao.setBill(b.copy(account = it)) } }
         last = null
+    }
+
+    /** Puts money away: into savings, with the name of what it is for on it. Somebody without savings gets a place for it. */
+    suspend fun aside(parts: List<Pair<String?, Long>>, from: Long?): List<Entry> = database.withTransaction {
+        val now = state.first() ?: return@withTransaction emptyList()
+        val to = now.book.accounts.find { it.type == AccountType.SAVINGS }?.id ?: addAccount("Savings", AccountType.SAVINGS, 0)
+        val place = from ?: now.book.accounts.filter { it.type.spendable && it.type != AccountType.CREDIT }.maxByOrNull { now.summary.accounts[it.id] ?: 0 }?.id ?: now.book.usual
+        add(parts.filter { it.second > 0 }.map { (name, amount) -> Entry(Kind.TRANSFER, amount, place, toAccount = to, note = name.orEmpty(), picked = true) })
+    }
+
+    /** Something to save for, new, changed or gone ([goal] is null then). The budget keeps at least what they take, as far as that is possible. */
+    suspend fun setGoal(goal: app.hishab.core.Goal?, old: String?) = database.withTransaction {
+        val now = state.first() ?: return@withTransaction
+        val all = now.settings.goals.toMutableList()
+        val at = all.indexOfFirst { it.name.equals(old, true) }
+        if (at >= 0) all.removeAt(at)
+        if (goal != null) all.add(if (at >= 0) at else all.size, goal)
+        set(Settings.GOALS, app.hishab.core.Goal.write(all))
+        // What was put aside under the old name is still for the same thing.
+        if (goal != null && old != null && goal.name != old) dao.put(now.entries.filter { it.kind == Kind.TRANSFER && it.note.equals(old, true) }.map { it.copy(note = goal.name).toRow() })
+        if (goal != null) {
+            val need = all.sumOf { g -> g.monthly(g.amount - g.saved(now.entries, now.shelves), now.today) ?: 0 }
+            val most = if (now.budget.ready) minOf(need, now.budget.most) else need
+            if (most > (now.settings.keep ?: 0)) {
+                if (now.budget.ready && now.budget.income == null) set(Settings.INCOME, now.budget.coming.toString())
+                set(Settings.KEEP, most.toString())
+            }
+        }
     }
 
     /** Somewhere to keep other people's money apart from your own. */

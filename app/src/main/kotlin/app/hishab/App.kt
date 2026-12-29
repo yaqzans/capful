@@ -102,6 +102,9 @@ interface Actions {
     fun setCurrency(code: String)
     fun addPot(name: String, amount: Long)
     fun removePot(id: Long)
+    /** Puts money into savings, with what it is for on it. */
+    fun aside(parts: List<Pair<String?, Long>>, from: Long? = null)
+    fun setGoal(goal: app.hishab.core.Goal?, old: String?)
     fun setLayout(layout: List<Shown>)
     /** Null forgets it. */
     fun set(name: String, value: String?)
@@ -149,6 +152,10 @@ internal sealed interface Over {
     data object NewPerson : Over
     data object Week : Over
     data object Budget : Over
+    /** Something to save for. Null is a new one. */
+    data class SaveFor(val name: String? = null) : Over
+    data class PutAside(val name: String) : Over
+    data class Free(val name: String? = null, val keep: Boolean = false) : Over
 
     /** What can be done here, and where. */
     data object Guide : Over
@@ -193,7 +200,7 @@ fun AppScreen(
     fun look(at: Looking) { looking = at; open(Over.History) }
     val feel = LocalFeel.current
     // Only the pages for writing something down have no coloured top.
-    StatusIcons(if (overs.lastOrNull().let { it is Over.Give || it is Over.NewPerson || it is Over.NewPot }) colors.ground else colors.hero)
+    StatusIcons(if (overs.lastOrNull().let { it is Over.Give || it is Over.NewPerson || it is Over.NewPot || it is Over.SaveFor || it is Over.PutAside || it is Over.Free }) colors.ground else colors.hero)
 
     // The receipt is on the home screen, so that is where to look after something was written down.
     LaunchedEffect(reply?.at, reply?.entries?.map { it.id }) {
@@ -282,6 +289,9 @@ private fun OverScreen(over: Over, state: HomeState, actions: Actions, local: St
         Over.NewPlace -> NewPlaceScreen(state, { name, type, amount -> actions.addAccount(name, type, amount); close() }, close)
         is Over.Person -> PersonScreen(state, over.name, actions, open, close)
         Over.Budget -> BudgetScreen(state, actions, open, close)
+        is Over.SaveFor -> SaveForScreen(state, state.goals.find { it.name == over.name }, actions, close)
+        is Over.PutAside -> state.goals.find { it.name == over.name }?.let { PutAsideScreen(state, it, actions, home, close) }
+        is Over.Free -> TrialScreen(state, state.trials.find { it.name == over.name }, over.keep, actions, close)
         Over.Week -> WeekScreen(state, open, close)
         Over.Guide -> GuideScreen(open, close)
         Over.Tour -> TourScreen(state) { actions.turnDown("tour"); close() }
@@ -295,7 +305,7 @@ private fun OverScreen(over: Over, state: HomeState, actions: Actions, local: St
         is Over.Give -> GiveScreen(state, over.person, over.how, ::save, close)
         is Over.Pot -> state.book.pots.find { it.id == over.id }?.let { PotScreen(state, it, actions, open, close) }
         Over.NewPot -> NewPotScreen(state, { name, amount -> actions.addPot(name, amount); close() }, close)
-        Over.Bills -> BillsScreen(state, actions, close)
+        Over.Bills -> BillsScreen(state, actions, open, close)
         Over.Currency -> CurrencyScreen(
             state.book.money.code, local, note = "Your numbers stay the same. Only the currency changes.", onPick = { actions.setCurrency(it); close() }, onClose = close,
         )

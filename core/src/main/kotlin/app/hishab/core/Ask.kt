@@ -10,7 +10,7 @@ import java.time.ZoneId
  * Answers questions about what has been written down: how much, when, how often, the biggest, who owes whom, what is coming,
  * and whether it is more than before. It only ever says what is in the entries.
  */
-class Ask(private val book: Book, private val entries: List<Entry>, private val summary: Summary, private val today: LocalDate, private val zone: ZoneId, private val bills: List<Bill> = emptyList(), /** Only when there is one. */ private val budget: Budget? = null) {
+class Ask(private val book: Book, private val entries: List<Entry>, private val summary: Summary, private val today: LocalDate, private val zone: ZoneId, private val bills: List<Bill> = emptyList(), /** Only when there is one. */ private val budget: Budget? = null, private val goals: List<Goal> = emptyList()) {
     private val words = Words.of(book.money.code)
     private val money = book.money
     private val names by lazy { entries.mapNotNull { it.person }.distinctBy { it.lowercase() } }
@@ -72,6 +72,15 @@ class Ask(private val book: Book, private val entries: List<Entry>, private val 
         val place = book.accounts.filter { a -> " ${a.name.lowercase()} " in line || CALLED[a.type]?.containsMatchIn(line) == true && book.accounts.count { it.type == a.type } == 1 }.maxByOrNull { a -> if (" ${a.name.lowercase()} " in line) 100 + a.name.length else 0 }
         val pot = book.pots.filter { " ${it.name.lowercase()} " in line }.maxByOrNull { it.name.length }
         val has = { list: String -> list.split(" ").any { " $it " in line } }
+
+        // ---- what is saved for something
+        goals.filter { " ${it.name.lowercase()} " in line }.maxByOrNull { it.name.length }?.takeIf { Regex(" (?:save|saved|saving|left|far|when|goal|have) ").containsMatchIn(line) }?.let { g ->
+            val saved = g.saved(entries, shelves); val left = g.amount - saved
+            if (left <= 0) return "${g.name} is there: ${f(saved)} saved"
+            val each = g.monthly(left, today) ?: budget?.keep ?: 0
+            val ready = Goal.ready(left, each, today)?.let { m -> " At ${f(each)} a month it's there in ${title(m.month.name)}" + (if (m.year != today.year) " ${m.year}" else "") }
+            return "${f(saved)} of ${f(g.amount)} saved for ${g.name}, ${f(left)} to go." + ready.orEmpty()
+        }
 
         // ---- the budget
         if (budget != null && budget.ready) {
@@ -252,8 +261,17 @@ class Ask(private val book: Book, private val entries: List<Entry>, private val 
         fun rest(left: Long) = "${money.format(left)} left$after for ${if (days == 1) "today" else "$days days"}" + if (days > 1) ", about ${money.format(left / days / money.one * money.one)} a day" else ""
         if (price == null) return if (free > 0) "You have ${rest(free)}" else "Nothing is left$after this month"
         val left = free - price
+        // With a budget the question is not only whether it is there, but whether it fits.
+        if (left >= 0 && budget != null && budget.ready) {
+            val after = budget.left - price; val keep = budget.keep ?: 0
+            if (after >= 0) return "Yes, it fits. ${money.format(after)} is left in your budget after that" + if (days > 1) ", about ${money.format(after / days / money.one * money.one)} a day" else ""
+            val over = minOf(-after, price)
+            return "You have it, but it's ${money.format(over)} more than your budget" + if (keep > 0) ". You'd keep ${money.format((keep - over).coerceAtLeast(0))} this month instead of ${money.format(keep)}" + goals.firstOrNull { it.saved(entries, shelves) < it.amount }?.let { g -> ", and ${g.name} takes about ${(over * 30 / keep).coerceAtLeast(1).let { n -> if (n == 1L) "a day" else if (n < 14) "$n days" else "${(n + 3) / 7} weeks" }} longer" }.orEmpty() else ""
+        }
         return if (left >= 0) "Yes, with ${rest(left)}" else "Not without your savings: it's ${money.format(-left)} more than you have$after"
     }
+
+    private val shelves: Set<Long> = book.accounts.filter { it.type == AccountType.SAVINGS }.map { it.id }.toSet()
 
     private fun times(count: Int) = when (count) { 0 -> ""; 1 -> ", once"; 2 -> ", twice"; else -> ", $count times" }
 
