@@ -10,7 +10,7 @@ import java.time.ZoneId
  * Answers questions about what has been written down: how much, when, how often, the biggest, who owes whom, what is coming,
  * and whether it is more than before. It only ever says what is in the entries.
  */
-class Ask(private val book: Book, private val entries: List<Entry>, private val summary: Summary, private val today: LocalDate, private val zone: ZoneId, private val bills: List<Bill> = emptyList(), /** Only when there is one. */ private val budget: Budget? = null, private val goals: List<Goal> = emptyList()) {
+class Ask(private val book: Book, private val entries: List<Entry>, private val summary: Summary, private val today: LocalDate, private val zone: ZoneId, private val bills: List<Bill> = emptyList(), /** Only when there is one. */ private val budget: Budget? = null, private val goals: List<Goal> = emptyList(), private val plan: Plan? = null) {
     private val words = Words.of(book.money.code)
     private val money = book.money
     private val names by lazy { entries.mapNotNull { it.person }.distinctBy { it.lowercase() } }
@@ -83,6 +83,11 @@ class Ask(private val book: Book, private val entries: List<Entry>, private val 
         }
 
         // ---- the budget
+        // A limit somebody set is known from the first day.
+        plan?.limits?.find { " ${it.kind.label.lowercase()} " in line }?.takeIf { Regex(" (?:left|budget|limit|can i (?:still )?spend|should i spend) ").containsMatchIn(line) && AFFORD_SUM.find(line) == null }?.let { l ->
+            return if (l.left >= 0) "${f(l.left)} left for ${l.kind.label.lowercase()} this month, of ${f(l.most)}" else "${l.kind.label} is ${f(-l.left)} over this month's ${f(l.most)}"
+        }
+        if (Regex(" (?:budget|plan) ").containsMatchIn(line)) plan?.takeIf { it.choice != null }?.let { p -> return "${p.verdict}. ${f(maxOf(p.monthLeft, 0))} left this month, ${f(p.day)} a day" }
         if (budget != null && budget.ready) {
             val kind = book.kinds.find { " ${it.label.lowercase()} " in line }
             val part = kind?.let(budget::part)
@@ -262,8 +267,9 @@ class Ask(private val book: Book, private val entries: List<Entry>, private val 
         if (price == null) return if (free > 0) "You have ${rest(free)}" else "Nothing is left$after this month"
         val left = free - price
         // With a budget the question is not only whether it is there, but whether it fits.
-        if (left >= 0 && budget != null && budget.ready) {
-            val after = budget.left - price; val keep = budget.keep ?: 0
+        val chosen = plan?.takeIf { it.choice != null }
+        if (left >= 0 && (chosen != null || budget != null && budget.ready)) {
+            val after = (chosen?.monthLeft ?: budget!!.left) - price; val keep = chosen?.saveNow ?: budget?.keep ?: 0
             if (after >= 0) return "Yes, it fits. ${money.format(after)} is left in your budget after that" + if (days > 1) ", about ${money.format(after / days / money.one * money.one)} a day" else ""
             val over = minOf(-after, price)
             return "You have it, but it's ${money.format(over)} more than your budget" + if (keep > 0) ". You'd keep ${money.format((keep - over).coerceAtLeast(0))} this month instead of ${money.format(keep)}" + goals.firstOrNull { it.saved(entries, shelves) < it.amount }?.let { g -> ", and ${g.name} takes about ${(over * 30 / keep).coerceAtLeast(1).let { n -> if (n == 1L) "a day" else if (n < 14) "$n days" else "${(n + 3) / 7} weeks" }} longer" }.orEmpty() else ""

@@ -55,7 +55,7 @@ internal fun PaydayPage(state: HomeState, actions: Actions, onClose: () -> Unit)
                 when {
                     now == null -> a.payday?.let { "It looks like ${state.sayDay(it)}, from what came in before. Pick a day if that's wrong." } ?: "Not picked yet."
                     now == Payday.Never -> "Okay. What you have is shared over the next thirty days."
-                    else -> "Next on ${state.sayDay(a.payday!!)}." + if (state.settings.hidden) "" else " Until then you can spend about ${money.format(state.safe)} a day."
+                    else -> "Next on ${state.sayDay(a.payday!!)}." + if (state.settings.hidden) "" else " Until then you can spend about ${money.format(state.safe)} ${state.safeWhen}."
                 }, Modifier.padding(horizontal = Side, vertical = 14.dp), colors.dim,
             )
             BigButton("Done", Modifier.padding(horizontal = Side), enabled = now != null || a.payday != null, onClick = onClose)

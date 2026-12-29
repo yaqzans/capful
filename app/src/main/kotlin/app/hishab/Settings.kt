@@ -49,6 +49,9 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
 
     /** The budget: how much to keep each month, and what comes in when they said so. */
     val keep: Long? = values[KEEP]?.toLongOrNull()
+    /** The most to spend each month, when they would rather say that. Both can be there. */
+    val spend: Long? = values[SPEND]?.toLongOrNull()
+    val choice: app.hishab.core.Plan.Choice? = if (keep == null && spend == null) null else app.hishab.core.Plan.Choice(keep, spend)
     /** What is being saved for, and what is free until a day. */
     val goals: List<app.hishab.core.Goal> = app.hishab.core.Goal.read(values[GOALS])
     val trials: List<app.hishab.core.Trial> = app.hishab.core.Trial.read(values[TRIALS]).sortedBy { it.ends }
@@ -79,6 +82,7 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
         fun limitKey(kind: app.hishab.core.Category) = LIMIT + kind.name
         const val LIMIT = "limit."
         const val KEEP = "budget.keep"
+        const val SPEND = "budget.spend"
         const val INCOME = "budget.income"
         const val PAID = "payday"
         const val MEMOS = "memos"

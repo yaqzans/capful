@@ -56,7 +56,7 @@ internal fun BoxScope.SettingsPeek(state: HomeState, open: (Over) -> Unit, onDon
     var shown by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val what = listOf(
-        Triple(R.drawable.ic_savings, "Budget" to "How much to keep each month", Over.Budget), Triple(R.drawable.ic_repeat, "Monthly bills" to "They write themselves down", Over.Bills),
+        Triple(R.drawable.ic_savings, "Budget" to "How much to save or spend", Over.Budget), Triple(R.drawable.ic_repeat, "Monthly bills" to "They write themselves down", Over.Bills),
         Triple(R.drawable.ic_own_tag, "Sections" to "Add, rename or remove them", Over.Sections), Triple(R.drawable.ic_own_palette, "Look and size" to "Eight looks, light and dark", Over.Settings),
         Triple(R.drawable.ic_cloud, "Backup" to "To your own Google Drive", Over.Backup), Triple(R.drawable.ic_list, "Home screen" to "What is on it", Over.Arrange),
     )

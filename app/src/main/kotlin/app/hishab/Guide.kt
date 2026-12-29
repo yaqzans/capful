@@ -30,6 +30,24 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
     @Composable fun line(icon: Int, title: String, how: String, last: Boolean = false) = Item({ Tile(icon) }, title, how, last = last)
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         BigButton("Take the tour again", Modifier.padding(start = 9.dp, end = 9.dp, top = 4.dp)) { open(Over.Tour) }
+        // For somebody who has never budgeted: one made-up month, then each word on its own.
+        Section("Budgeting, from the start", action = "Open" to { open(Over.Budget) }) {
+            line(R.drawable.ic_money_in, "One month, as an example", "30,000 comes in. 9,000 is bills. You want to save 5,000. The other 16,000 is yours, about 530 a day.")
+            line(R.drawable.ic_tune, "Setting it up", "Open “Your plan” in Settings, under Budget. Three questions: what comes in, what you always have to pay, what you want.")
+            line(R.drawable.ic_wallet, "You can spend", "How much is fine today. Spend less and the next days get roomier. Spend more and they get tighter. It starts fresh on the first of the month.")
+            line(R.drawable.ic_bars, "At this pace", "What will be left on the last day of the month if you go on like this. It counts pay and bills still to come. It needs a week to learn an ordinary day.")
+            line(R.drawable.ic_shopping, "Spent", "What went today.")
+            line(R.drawable.ic_ask, "Where does a number come from?", "Touch any of the three. The sum comes up from below. Under “You can spend” you can also choose Save, Spend or Both.")
+            line(R.drawable.ic_savings, "Save", "“Save 5,000 every month” means 5,000 more goes into savings each month. What was there before does not count.")
+            line(R.drawable.ic_money_in, "Putting it aside", "When money comes in, it asks to put the savings part aside. “Move money to savings” on your plan moves it from any place.")
+            line(R.drawable.ic_cash, "Spend", "The most to spend in a month, bills not counted. The rest stays over to save.")
+            line(R.drawable.ic_split, "Both", "Give two numbers. It tells you if both fit.")
+            line(R.drawable.ic_day, "Pay that changes", "Say “It's different every time”. It goes by what you have and never guesses.")
+            Item({ Tile(R.drawable.ic_list) }, "Limits", "The most for one section, like food. Only if you want. If one is over and another has room, it offers to take it from there.", arrow = true, onClick = { open(Over.Limits) })
+            line(R.drawable.ic_keypad, "Type what you want", "“Save 500 a month”, “spend at most 1600 this month”, “spend 500 and save 500”, “limit food to 300”.")
+            line(R.drawable.ic_search, "Ask about it", "“How much can I spend today and still have 500 left?”, “how much will I have at the end of the month?”, “how is my budget?”")
+            line(R.drawable.ic_close, "Had enough", "Type “stop the budget”.", last = true)
+        }
         Section("Writing something down") {
             line(R.drawable.ic_mic, "Say it or type it", "“Lunch 12, bus 2”. A whole day at once is fine too.")
             line(R.drawable.ic_keypad, "Or tap it", "The dots next to the microphone open the number pad. Pick what it was for, then Save.")
@@ -51,18 +69,14 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
             line(R.drawable.ic_tune, "How it looks", "“Dark mode”, “use Dusk”, “bigger text”, “hide my money”.")
             line(R.drawable.ic_restore, "Take it back", "Say “undo”, whatever it was.", last = true)
         }
-        Section("The three numbers on the first page") {
-            line(R.drawable.ic_wallet, "You can spend", "What is in the places you pay from, less your bills, shared over the days until payday. Without a payday it's shared over thirty days. Savings stay out of it.")
-            line(R.drawable.ic_bars, "Left", "About what you'll still have on the day before payday, or at month end, if you spend like you usually do. It needs a week to learn that.")
-            line(R.drawable.ic_shopping, "Spent", "What has gone today.")
+        Section("Payday") {
             line(R.drawable.ic_day, "When you get paid", "Settings, Payday. Or say “I get paid on the 25th”, “every Friday” or “my pay varies”.")
-            line(R.drawable.ic_ask, "Where does it come from?", "Touch any of the three and it shows you the sum.", last = true)
+            line(R.drawable.ic_wallet, "With no plan yet", "“You can spend” is the money in the places you pay from, less bills, shared over the days until payday. Without a payday, over thirty days. Savings stay out.", last = true)
         }
         Section("Looking at your money") {
-            line(R.drawable.ic_home, "Any day", "Drag the handle on the first page, back or ahead.")
+            line(R.drawable.ic_home, "Any day", "Drag the handle on the first page, back or ahead. A line under the graph shows what that day had.")
             line(R.drawable.ic_bars, "What it went on", "Flick the wheel on Insights, or touch a part of it.")
-            line(R.drawable.ic_savings, "Budget", "Say how much to keep each month. It works out what you can spend on what.")
-            line(R.drawable.ic_own_star, "Save for something", "“Save 1200 for a laptop by June”. The budget makes room for it.")
+            line(R.drawable.ic_own_star, "Save for something", "“Save 1200 for a laptop by June”. Your plan makes room for it.")
             line(R.drawable.ic_own_gift, "Free trials", "“Netflix trial ends Friday”. It tells you the day before.")
             line(R.drawable.ic_day, "Your week", "A report on Insights, and as a notification on the day you pick.")
             line(R.drawable.ic_search, "Find something", "“coffee last week” in History.", last = true)
@@ -76,7 +90,7 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
         }
         Section("Asking it") {
             line(R.drawable.ic_ask, "Type a question", "“Who owes me?”, “when did I last pay rent?”, “biggest thing this month?”")
-            line(R.drawable.ic_shopping, "Before you buy it", "“Can I afford shoes for 80?” It looks at your bills and your budget.")
+            line(R.drawable.ic_shopping, "Before you buy it", "“Can I afford shoes for 80?” It looks at your bills and your plan.")
             line(R.drawable.ic_bars, "Compare", "“Am I spending more than last month?”, also with a word: “on food”.")
             line(R.drawable.ic_swap, "Put many right at once", "“Move all pizza to eating out”. Say “undo” and they go back.", last = true)
         }

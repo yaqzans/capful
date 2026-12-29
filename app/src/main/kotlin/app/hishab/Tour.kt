@@ -88,7 +88,7 @@ internal fun TourScreen(state: HomeState, onDone: () -> Unit) {
             Stop("Say what you spent", "Type it or say it, the way you would tell a friend. It works out what, how much and who.") { s, on, _ -> Said(s, on) },
             Stop("Or tap it in", "Type how much, pick what it was for, press Save. The button always says what it is going to do.") { s, on, high -> Tapped(s, on, high) },
             Stop("Every day of the month", "Drag the handle back to see a day that is gone, or ahead to see what will be left after your bills.") { s, on, _ -> Days(s, on) },
-            Stop("How far your money goes", "What you can spend a day until you get paid, what will be left, and what went today. Touch a number to see the sum behind it.") { s, on, _ -> Goes(s, on) },
+            Stop("How far your money goes", "What is fine to spend, what will be left at the end of the month at this pace, and what went today. Touch a number to see the sum.") { s, on, _ -> Goes(s, on) },
             Stop("Where it went", "Give the wheel a flick, or touch a part of it. Every section has its own colour. Try it here.") { s, on, _ -> Went(s, on) },
             Stop("Where it is, and who has it", "Each block is a place you keep money. Hold one and drag it onto another to move some. Try it here.") { s, on, high -> Places(s, on, high) },
             Stop("It looks after itself", "Payments from your bank's messages if you turn that on, a report on the day you pick, a backup in your own Google Drive, and “How it works” in Settings.") { _, on, _ -> Itself(on) },
@@ -243,7 +243,7 @@ private fun Tapped(state: HomeState, on: Boolean, high: Dp) {
                     val (ground, ink) = ownColor(k.icon)
                     val ring by animateDpAsState(if (chosen == n) 3.dp else 0.dp, tween(140), label = "ring")
                     Column(Modifier.weight(1f).tap(give = 0.05f) { mine = true; saved = null; chosen = n }.height(74.dp).background(if (chosen == n) colors.text else ground, ControlShape).padding(ring).background(ground, RoundedCornerShape(11.dp)), Arrangement.Center, Alignment.CenterHorizontally) {
-                        Picture(k.icon, ink, size = 26.dp); Text(k.label, Modifier.padding(top = 5.dp), ink, style = Type.small, maxLines = 1)
+                        Picture(k.icon, ink, size = 26.dp); Text(k.label, Modifier.padding(start = 3.dp, end = 3.dp, top = 5.dp), ink, style = Type.small, maxLines = 1, softWrap = false, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, Type.small.fontSize, 0.5.sp))
                     }
                 }
             }
@@ -287,12 +287,13 @@ private fun Days(state: HomeState, on: Boolean) {
             Text(under(state, day, from), Modifier.padding(top = 3.dp), colors.dim, style = Type.small, maxLines = 1)
         }
         MonthGraph(state, days, now, at, { mine = true }) { mine = true; from = it - now }
-        Strip(state, day)
+        // Today needs no list under the graph. The room stays, so nothing jumps.
+        if (from != 0) Strip(state, day) else Box(Modifier.height(48.dp))
         Glance(state)
     }
 }
 
-/** The three numbers, one after the other with the sum behind it, and the day it all depends on. */
+/** The three numbers, one after the other with the sum behind it, and how to ask for some to be saved. */
 @Composable
 private fun Goes(sample: HomeState, on: Boolean) {
     // Somebody who has said when they get paid, and how much.
@@ -309,7 +310,7 @@ private fun Goes(sample: HomeState, on: Boolean) {
         OnCard {
             Row(Modifier.padding(horizontal = Side).fillMaxWidth().background(colors.ground, ControlShape).padding(13.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Tile(R.drawable.ic_day, size = 40.dp)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) { Text("“I get paid on the 25th”", style = Type.strong); Text("Say it once. If it varies, that's fine too.", color = colors.dim, style = Type.small) }
+                Column(Modifier.weight(1f).padding(start = 12.dp)) { Text("“Save ${money.plain(Sample.of(money, 200))} a month”", style = Type.strong); Text("Want to save some? Say it once.", color = colors.dim, style = Type.small) }
             }
         }
     }

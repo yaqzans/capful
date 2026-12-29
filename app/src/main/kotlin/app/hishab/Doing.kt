@@ -78,7 +78,8 @@ internal suspend fun Store.does(c: Command, state: HomeState): Did {
         is Command.SkipBill -> { setBill(c.bill.paid()); Did("Skipped. ${c.bill.name} is next on ${state.sayDay(c.bill.following)}", back = { setBill(c.bill) }) }
         is Command.RemoveBill -> { deleteBill(c.bill.id); Did("${c.bill.name} is off the list. That's ${f(c.bill.perMonth * 12)} a year.", back = { setBill(c.bill) }) }
         is Command.Limit -> put(if (c.amount == null) "No limit for ${c.kind.label.lowercase()} any more" else "${c.kind.label}: at most ${f(c.amount ?: 0)} a month. ${f(state.months.lastOrNull()?.kinds?.find { it.first == c.kind }?.second ?: 0)} is gone this month.", Settings.limitKey(c.kind) to c.amount?.toString())
-        Command.StopBudget -> put("No budget any more. What you save for is still there.", Settings.KEEP to null)
+        Command.StopBudget -> put("No budget any more. What you save for is still there.", Settings.KEEP to null, Settings.SPEND to null)
+        is Command.Choose -> { val p = state.plan.having(app.hishab.core.Plan.Choice(c.save, c.spend)); put(chose(state, p), Settings.KEEP to c.save?.toString(), Settings.SPEND to c.spend?.toString()) }
         is Command.Income -> put("${f(c.amount)} a month comes in. The budget goes by that.", Settings.INCOME to c.amount.toString())
         is Command.PaidOn -> put(if (c.day == app.hishab.core.Payday.Never) "Okay, it varies. What you have is shared over thirty days." else "You get paid ${c.day.label}. Next on ${state.sayDay(c.day.next(state.today)!!)}.", Settings.PAID to c.day.write())
         is Command.RenameSection -> { changeSection(c.kind, c.name, c.kind.sign ?: "tag", state.book.sections.find { it.kind == c.kind }?.words.orEmpty()); Did("${c.kind.label} is called ${c.name} now", back = { fresh().book.kindNamed(c.name)?.let { changeSection(it, c.kind.label, c.kind.sign ?: "tag", state.book.sections.find { s -> s.kind == c.kind }?.words.orEmpty()) } }) }

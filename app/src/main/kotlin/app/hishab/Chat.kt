@@ -135,7 +135,7 @@ class Chat(private val store: Store, private val now: () -> Long) {
 
     /** What saying this would do, without doing it. Null for a question and for nothing at all. */
     fun peek(state: HomeState, text: String): Talk.Heard? {
-        if (text.isBlank() || keeping(state, text) != null || wish(state, text) != null || waiting == null && commands(state).read(text) != null) return null
+        if (text.isBlank() || keeping(state, text) != null || wish(state, text) != null || order(state, text) != null) return null
         filed(state, text)?.let { return peek(state, it.first) }
         message(state, text)?.let { return it }
         if (waiting == null && (state.answer(text) != null || state.wise.hear(text).let { it != null && it !is app.hishab.core.Wise.Act.Save } || state.wise.onlyAsks(text))) return null
@@ -219,6 +219,11 @@ class Chat(private val store: Store, private val now: () -> Long) {
 
     suspend fun say(text: String, spoken: Boolean = false): Reply? = one.withLock { sayIt(text, spoken) }
 
+    /** Something to do. While a question of the app is open only what can't be an answer to it: "limit food to 200" is never where the money went. */
+    private fun order(state: HomeState, text: String) = commands(state).read(text)?.takeIf { c ->
+        waiting == null || c is app.hishab.core.Command.Limit || c is app.hishab.core.Command.Choose || c is app.hishab.core.Command.StopBudget || c is app.hishab.core.Command.Income || c is app.hishab.core.Command.PaidOn
+    }
+
     private suspend fun sayIt(text: String, spoken: Boolean): Reply? {
         val state = store.state.first() ?: return Reply(text, Reply.Tone.LOST, line = "Open the app once to set it up.")
         if (text.isBlank()) return null
@@ -233,12 +238,10 @@ class Chat(private val store: Store, private val now: () -> Long) {
         if (how != null && BACK.matches(text.trim().trimEnd('.', '!'))) { how(); return tell(text, "Taken back") }
         filed(state, text)?.let { (rest, name) -> return fileUnder(state, text, rest, name, spoken) }
         keeping(state, text)?.let { keep ->
-            val b = state.budget; val money = state.book.money
-            if (b.ready && keep > b.most) return tell(text, if (b.most > 0) "That's more than there is after what you need. The most you could keep is ${money.format(b.most)} a month." else "Right now everything that comes in is needed. Open Budget in Settings to check what comes in.")
-            if (b.income == null && b.ready) store.set(Settings.INCOME, b.coming.toString())
+            // Said again it is a new number for saving. What they want to spend at most stays.
+            val p = state.plan.having(app.hishab.core.Plan.Choice(keep, state.settings.spend))
             store.set(Settings.KEEP, keep.toString())
-            val new = store.state.first()?.budget
-            return tell(text, "Okay, you're keeping ${money.format(keep)} a month." + (if (new?.ready == true) " You can spend ${money.format(new.aDay)} a day." else " In a few days I know enough to tell you what you can spend."))
+            return tell(text, chose(state, p))
         }
         wish(state, text)?.let { w ->
             val money = state.book.money
@@ -254,7 +257,7 @@ class Chat(private val store: Store, private val now: () -> Long) {
                     val old = state.goals.find { it.name.equals(w.goal.name, true) }
                     store.setGoal(w.goal.copy(name = old?.name ?: w.goal.name, had = old?.had ?: 0), old?.name)
                     val each = w.goal.monthly(w.goal.amount - w.goal.saved(state.entries, state.shelves), state.today)
-                    return tell(text, "Okay, ${money.format(w.goal.amount)} for ${w.goal.name}" + (if (each != null) ". That's ${money.format(each)} a month" else "") + (if (each != null && state.budget.ready && each > state.budget.most) ", more than you can spare now. Open Budget to see what works." else ". It's on your budget page."))
+                    return tell(text, "Okay, ${money.format(w.goal.amount)} for ${w.goal.name}" + (if (each != null) ". That's ${money.format(each)} a month" else "") + (if (each != null && state.plan.comes != null && each > state.plan.rest) ", more than you can spare now. Open Budget to see what works." else ". It's part of what you save now, on your plan."))
                 }
                 is app.hishab.core.Wish.Free -> {
                     store.set(Settings.TRIALS, app.hishab.core.Trial.write(state.trials.filter { !it.name.equals(w.trial.name, true) } + w.trial))
@@ -266,7 +269,8 @@ class Chat(private val store: Store, private val now: () -> Long) {
         // "Cancel Netflix, what does that bring me?" only asks.
         val asks = Regex(", ?(?:what|how|is|would|should|can)\\b|\\?\\s*$", RegexOption.IGNORE_CASE).containsMatchIn(text)
         if (waiting == null && asks) advised(state, text)?.let { return it }
-        if (waiting == null) commands(state).read(text)?.let { c ->
+        order(state, text)?.let { c ->
+            waiting = null
             val did = store.does(c, state)
             back = did.back
             return Reply(text, Reply.Tone.TOLD, line = did.line, go = did.go, tab = did.tab, back = did.back != null).copy(at = now()).also { reply.value = it }
@@ -391,8 +395,11 @@ class Chat(private val store: Store, private val now: () -> Long) {
         }
         // Someone who set a limit wants to know this first.
         saved.singleOrNull()?.takeIf { it.kind == Kind.EXPENSE }?.category?.let { kind ->
-            if (now.settings.keep != null && now.budget.ready) now.budget.part(kind)?.takeIf { it.plan > 0 }?.let { p -> return Habits.limit(kind, p.plan, p.spent, now.book.money) }
             now.settings.limit(kind)?.let { most -> return Habits.limit(kind, most, now.months.lastOrNull()?.kinds?.find { it.first == kind }?.second ?: 0, now.book.money) }
+        }
+        // And someone with a plan, what today still has.
+        saved.singleOrNull()?.takeIf { it.kind == Kind.EXPENSE && now.settings.choice != null && now.day(it) == now.today && it.category?.base != app.hishab.core.Category.BILLS }?.let {
+            val left = now.plan.left; return if (left >= 0) "${now.book.money.format(left)} left for today" else "${now.book.money.format(-left)} more than today had. From tomorrow it's ${now.book.money.format(now.plan.next)} a day"
         }
         return saved.singleOrNull()?.let { Habits.aside(it, now.entries, now.summary.owed, now.summary.owes, now.book.money, monday) }
     }

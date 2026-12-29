@@ -86,6 +86,7 @@ internal fun WeekScreen(state: HomeState, open: (Over) -> Unit, onClose: () -> U
                 BigButton("The week before", Modifier.weight(1f), quiet = true) { back++ }
                 BigButton("The week after", Modifier.weight(1f), enabled = back > 0, quiet = true) { back-- }
             }
+            if (back == 0 && state.plan.choice != null) Section("Your plan", action = "Open" to { open(Over.Budget) }) { Text(if (state.settings.hidden) (if (state.plan.tight) "A bit fast so far" else "Going well") else state.plan.verdict + ".", Modifier.padding(horizontal = Side), if (state.plan.tight) colors.bad else colors.text) }
             Section("What it went on") {
                 if (week.kinds.isEmpty()) Text("Nothing was spent in these days.", Modifier.padding(horizontal = Side), colors.dim)
                 week.kinds.take(6).forEach { (kind, sum) ->

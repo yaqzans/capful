@@ -46,9 +46,10 @@ class Ahead(private val book: Book, private val entries: List<Entry>, private va
     private fun Entry.moved() = if (kind == Kind.OPENING) 0L else totalChange
 
     /** What is coming from tomorrow up to [until]. */
-    private fun coming(until: LocalDate): List<Pair<LocalDate, Coming>> = buildList {
+    internal fun coming(until: LocalDate): List<Pair<LocalDate, Coming>> = buildList {
         bills.forEach { b -> generateSequence(b) { it.copy(next = it.following) }.dropWhile { it.next <= today }.takeWhile { it.next <= until }.forEach { add(it.next to Coming(it.name, -it.amount)) } }
-        pay?.let { (day, amount) -> if (amount > 0 && day in today.plusDays(1)..until) add(day to Coming("Payday", amount)) }
+        // Every week again, for somebody who is paid by the week.
+        pay?.let { (day, amount) -> if (amount > 0) (if (said is Payday.Weekly) generateSequence(day) { it.plusDays(7) } else sequenceOf(day)).takeWhile { it <= until }.filter { it > today }.forEach { add(it to Coming("Payday", amount)) } }
     }
 
     /** Four weeks further back each time: 1 ends the day before [days] begins. Empty when that is before the first day. */
@@ -110,8 +111,11 @@ class Ahead(private val book: Book, private val entries: List<Entry>, private va
     /** What is in the places that everyday things are paid from. */
     val spendable: Long = book.accounts.filter { it.type.spendable }.sumOf { summary.accounts[it.id] ?: 0 }
     val nights: Long = (until.toEpochDay() - today.toEpochDay()).coerceAtLeast(1)
+    /** They said that it varies, so nothing is counted on. */
+    val varies: Boolean = said == Payday.Never
+
     /** What comes in each month, and what of it is left for each day after the bills. Null when nobody knows what comes in. */
-    val comes: Long? = (income ?: pay?.second?.takeIf { it > 0 }?.let { if (said is Payday.Weekly) it * 52 / 12 else it })?.takeIf { it > 0 }
+    val comes: Long? = (income ?: if (varies) null else pay?.second?.takeIf { it > 0 }?.let { if (said is Payday.Weekly) it * 52 / 12 else it })?.takeIf { it > 0 }
     val within: Long? = comes?.let { (it - bills.sumOf { b -> b.perMonth }) / 30 }?.takeIf { it > 0 }
     /**
      * What there is, shared over the days it has to last. But never more than what comes in allows: with payday next week everything

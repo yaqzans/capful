@@ -43,9 +43,11 @@ Don't feel like typing? The number pad does the same with a few taps, and the bu
 - **A line you can drag.** Back to any day to see what you had, ahead to see what will be left after the bills.
 - **Places as blocks.** Cash, bank, savings, a wallet, gold in a drawer. Hold one and drop it on another to move money.
 - **A wheel** of where the month went. It spins, it ticks, and it stops somewhere.
-- **A budget with one slider.** Say how much you want to keep each month. It works out what you can spend on what from how you already spend, tells you what is left, and what to skip when it goes too fast.
+- **A plan in three questions.** Say how much to save each month, how much to spend at most, or both, and it says whether they fit. From the first day it tells you what today is good for: a cheap day makes the next ones roomier.
+- **At this pace.** What will be left on the last day of the month if you go on like this, learned from your own days.
+- **Limits, only if you want them.** The most for any section, also your own. One that is over can take from one with room.
 - **Saving for something.** "Save 1200 for a laptop by June" works out how much a month. On payday it offers to put that aside.
-- **Before you buy it.** "Can I afford shoes for 80?" looks at your bills and your budget.
+- **Before you buy it.** "Can I afford shoes for 80?" looks at your bills and your plan.
 - **Free trials.** "Netflix trial ends Friday", and it tells you the day before.
 - **Money held for others.** A trip fund or a company's cash, apart from your own. It can move to another one or to your own account.
 - **People.** Who owes whom, paid back bit by bit, with a reminder and a message ready to send.

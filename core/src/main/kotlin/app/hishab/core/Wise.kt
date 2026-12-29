@@ -21,7 +21,7 @@ data class Memo(val text: String, val day: LocalDate) {
  */
 class Wise(
     private val book: Book, private val entries: List<Entry>, private val summary: Summary, private val today: LocalDate, private val zone: ZoneId, private val bills: List<Bill>,
-    private val ahead: Ahead, private val budget: Budget, private val goals: List<Goal> = emptyList(), private val memos: List<Memo> = emptyList(),
+    private val ahead: Ahead, private val budget: Budget, private val goals: List<Goal> = emptyList(), private val memos: List<Memo> = emptyList(), private val plan: Plan? = null,
 ) {
     sealed interface Act {
         data class Say(val line: String) : Act
@@ -119,6 +119,10 @@ class Wise(
 
     /** Said in one way only, so there is nothing to weigh. */
     private fun special(line: String, asked: Boolean): String? {
+        // "How much can I spend today and still have 100 left?" The number is what is to stay, not what is spent.
+        if (plan != null && MAY.containsMatchIn(line)) STILL.find(line)?.let { m -> sums(m.value).maxByOrNull { it.amount }?.let { return still(it.amount, plan) } }
+        if (chosen != null && ABOUT.containsMatchIn(line) && sums(line).isEmpty()) return state()
+        if (plan != null && ENDS.containsMatchIn(line) && !MAY.containsMatchIn(line) && sums(line).isEmpty()) return ends(plan)
         if (asked) Regex("\\b(?:more|less)\\b.*?\\bon (.+?) than (?:on |for )?(?!last\\b|this\\b|before\\b|usual|normal|i did)(.+)").find(line)?.let { m ->
             val (a, b) = topic(m.groupValues[1]) to topic(m.groupValues[2]); if (a == null || b == null) return@let
             val from = today.withDayOfMonth(1); fun sum(t: Topic) = entries.filter { it.spending > 0 && day(it) >= from && t.fits(it) }.sumOf { it.spending }
@@ -153,7 +157,7 @@ class Wise(
         val price = sums(line).maxByOrNull { it.amount }?.amount ?: return if (Regex("\\b(?:rent|bills?)\\b").containsMatchIn(line)) coming(line) else null
         val rest = free - price; val a = rest / maxOf(ahead.nights, 7)
         if (rest < 0) return if (ahead.spendable - price >= 0) "Better not. You have it, but ${f(ahead.due)} of bills are coming, and then you'd be ${f(-rest)} short." else "No, that's ${f(price - ahead.spendable)} more than you have without your savings."
-        if (budget.keep != null && budget.ready && budget.left - price < 0) return "You have it, but it's ${f(minOf(price - budget.left, price))} more than your budget. You'd keep ${f((budget.keep - (price - maxOf(budget.left, 0))).coerceAtLeast(0))} this month instead of ${f(budget.keep)}."
+        chosen?.takeIf { it.monthLeft < price }?.let { p -> val over = minOf(price - p.monthLeft, price); return "You have it, but it's ${f(over)} more than your plan for this month." + if (p.saveNow > 0) " You'd save ${f((p.saveNow - over).coerceAtLeast(0))} instead of ${f(p.saveNow)}." else "" }
         val then = "That leaves ${f(rest)}$after"
         val pay = ahead.payday?.let { ", and payday is ${said(it)}" }.orEmpty()
         // A big thing is measured against what stays over in a month.
@@ -185,8 +189,30 @@ class Wise(
         return "You'd have ${f(rest)} left" + (if (saved > 0) ", and ${f(saved)} in savings" else "") + "." + if (rest - dueThen > 0) " ${if (dueThen > 0) "${f(rest - dueThen)} of it is free after the ${if (dueThen < ahead.due) "other " else ""}bills" else "All of it is free"}" + (ahead.payday?.let { ", and payday is ${said(it)}." } ?: ".") else " But ${f(dueThen)} of bills are still coming."
     }
 
+    /** Only when something was chosen. */
+    private val chosen = plan?.takeIf { it.choice != null }
+
+    private fun still(keep: Long, now: Plan): String {
+        val p = now.having(Plan.Choice(save = keep)); val s = if (p.spentToday > 0) " You spent ${f(p.spentToday)} today already." else ""
+        if (p.short > 0) return "That doesn't work: after your bills there is ${f(p.rest)}, so ${f(keep)} can't stay over."
+        if (p.day <= 0) return "Nothing more this month if ${f(keep)} has to stay over."
+        return if (p.left > 0) "${f(p.left)} today, and about ${f(p.day)} on the other days. Then ${f(keep)} stays over this month.$s" else "Nothing more today. ${f(p.day)} a day works if ${f(keep)} is to stay over.$s"
+    }
+
+    /** Going on like this, on the last day of the month. */
+    private fun ends(p: Plan): String {
+        val end = p.atEnd ?: return "I need a week of what you spend to say that. ${if (ahead.learned > 0) "${ahead.learned} of 7 days are there." else "It starts with the first thing you write down."}"
+        val why = listOfNotNull((p.ordinary ?: 0).takeIf { it > 0 }?.let { "${f(it)} for ordinary days" }, p.billsToCome.takeIf { it > 0 }?.let { "${f(it)} for bills" }).joinToString(" and "); val pay = if (p.pay > 0) ", and ${f(p.pay)} of pay comes in" else ""
+        return (if (end >= 0) "About ${f(end)} on ${said(p.end).removePrefix("on ")}, going on like this" + (if (p.putAway in 1..end) ", ${f(p.putAway)} of it in savings." else ".") else "Going on like this it runs out before the month is over.") + " You have ${f(summary.total)} now" + (if (why.isEmpty()) "" else ", $why go out") + "$pay." +
+            (if (p.choice != null && p.comes != null) " ${p.verdict}." else "")
+    }
+
     private fun pace(line: String): String {
-        val most = if (budget.keep != null && budget.ready) minOf(ahead.aDay, budget.aDay) else ahead.aDay
+        chosen?.takeIf { sums(line).isEmpty() && !Regex("week|month").containsMatchIn(line) }?.let { p ->
+            val done = if (p.spentToday > 0) " You spent ${f(p.spentToday)} of ${f(p.day)} already." else ""
+            return if (p.left > 0) "${f(p.left)} today" + (if (p.save > 0) ", and you still save ${f(p.save)} a month." else ".") + done else if (p.day > 0) "Today's ${f(p.day)} is used up" + (if (p.left < 0) ", and ${f(-p.left)} more. The next days get a little less." else ".") else "Nothing is left to spend this month if you want to stay with your plan."
+        }
+        val most = chosen?.day ?: ahead.aDay
         val said = sums(line).maxByOrNull { it.amount }?.amount
         val basis = if (ahead.by == Ahead.By.INCOME) "with what comes in, after your bills" else "$span$after"
         if (said != null) return if (most <= 0) "Right now nothing is left to spend$after." else if (said <= most) "That's fine. Up to ${f(most)} a day works $basis" + (if (said < most) ", so ${f((most - said) * 30)} a month stays over." else ".")
@@ -275,19 +301,20 @@ class Wise(
         val month = entries.filter { it.kind == Kind.EXPENSE && day(it) >= today.minusDays(29) && it.spending > 0 }
         if (month.size < 5) return "Write down what you spend for a week or two. Then I can see where it goes and what could be less."
         val tips = mutableListOf<String>()
+        plan?.over?.let { (o, room) -> tips += "${o.kind.label} is ${f(-o.left)} over its limit" + if (room != null) ". ${room.kind.label} has ${f(room.left)} to spare" else "" }
         if (budget.keep != null && budget.ready) budget.advice.firstOrNull()?.let { tips += "${it.title}. ${it.what}" }
         // Small things that come again and again are what nobody notices.
         month.filter { it.note.isNotBlank() && (it.category?.base ?: Category.OTHER) !in NEEDED && !Budget.flex(it.category ?: Category.OTHER).equals(0L) }.groupBy { Parser.keyOf(it.note) }.filter { it.key.isNotEmpty() && it.value.size >= 4 && it.key !in STAPLES }
             .maxByOrNull { (_, all) -> all.sumOf { it.spending } }?.let { (_, all) -> val sum = all.sumOf { it.spending }; tips += "${title(all.last().note)}: ${all.size} times in a month, ${f(sum)}. Half as often leaves you ${f(sum / 2)} a month, ${f(sum * 6)} a year" }
         month.filter { it.category != null && Budget.flex(it.category) >= 30 }.groupBy { it.category!! }.mapValues { it.value.sumOf { e -> e.spending } }.maxByOrNull { it.value }?.takeIf { it.value * 12 > month.sumOf { e -> e.spending } }?.let { (k, sum) -> tips += "${k.label} is the biggest that can wait: ${f(sum)} in 30 days" }
         bills.filter { b -> EXTRAS.containsMatchIn(b.name) || b.category?.base == Category.FUN }.takeIf { it.isNotEmpty() }?.let { some -> tips += "${list(some.map { it.name })} ${if (some.size == 1) "is" else "are"} ${f(some.sumOf { it.perMonth } * 12)} a year. Still using ${if (some.size == 1) "it" else "them all"}?" }
-        if (budget.keep == null) tips += "Say “keep 100 a month” and I watch it for you"
+        if (budget.keep == null) tips += "Say “save 100 a month” or “spend at most 500 this month” and I watch it for you"
         return tips.take(2).joinToString(" ") { if (it.last() in ".?!") it else "$it." }
     }
 
     private fun state(): String {
         val money = if (usual == 0L) "" else if (ahead.aDay >= usual) " You can spend ${f(ahead.aDay)} a day, and you usually spend ${f(usual)}." else " It's tight: ${f(ahead.aDay)} a day is what works, and you usually spend ${f(usual)}."
-        if (budget.keep != null && budget.ready) return "${budget.verdict}.$money"
+        chosen?.let { p -> return "${p.verdict}." + if (p.left > 0) " ${f(p.left)} is left for today, and ${f(maxOf(p.monthLeft, 0))} this month." else if (p.next > 0) " Nothing is left for today. From tomorrow it's ${f(p.next)} a day." else " Nothing is left this month." }
         val start = today.withDayOfMonth(1); val now = entries.filter { day(it) in start..today }.sumOf { it.spending }; val then = entries.filter { day(it) in start.minusMonths(1)..minOf(today.minusMonths(1), start.minusDays(1)) }.sumOf { it.spending }
         val k = keeps
         val than = if (first <= start.minusMonths(1) && then > 0) (now - then).let { g -> if (kotlin.math.abs(g) * 20 < then) "About the same as last month so far." else if (g < 0) "Good: ${f(-g)} less than by this time last month." else "${f(g)} more than by this time last month." } else if (now > 0) "${f(now)} spent this month so far." else "Nothing spent this month yet."
@@ -442,6 +469,10 @@ class Wise(
     }
 
     private companion object {
+        private val ABOUT = Regex("^(?:how|what)(?:'s| is| are| about)?\\b.*\\bmy (?:budget|plan)\\b(?! for)")
+        private val MAY = Regex("\\b(?:can|could|may|should|do) i (?:still |only )?(?:get to )?spend\\b")
+        private val ENDS = Regex("(?=.*\\b(?:how much|what)\\b)(?=.*\\b(?:have|left|remain|remaining|stay|over)\\b).*\\b(?:end of (?:the |this )?month|month'?s? end|month is over|last day of the month)\\b")
+        private val STILL = Regex("\\b(?:still|and|but|to) (?:be able to )?(?:have|keep|save|put aside|be left with|end up with) (?:at least |about )?\\p{Sc}?\\d[\\d.,]*k?.*")
         const val N = "(?:\\p{Sc} ?)?"
         /** A number that is no day, no year and no count of days. */
         val AMOUNT = Regex("(?<![\\p{L}\\d.,])$N(\\d[\\d,]*(?:\\.\\d+)?)(?!\\d|(?:st|nd|rd|th)\\b| ?(?:days?|weeks?|months?|years?|times|january|february|march|april|may|june|july|august|september|october|november|december|%)\\b|[:/]\\d)")

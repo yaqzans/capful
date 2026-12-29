@@ -138,7 +138,7 @@ internal fun Sheet(state: HomeState, reply: Reply?, actions: Actions, speak: Boo
                 Row(Modifier.fillMaxWidth().padding(start = Side, end = 8.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(if (state.settings.hidden) "Write something down" else "${state.book.money.format(state.summary.todaySpending)} spent today", Modifier.semantics { heading() }, style = Type.card)
-                        if (!state.settings.hidden && state.ahead.everyday > 0 && state.safe > 0) Text("You can spend about ${state.book.money.format(state.safe)} a day", color = colors.dim, style = Type.small)
+                        if (!state.settings.hidden && state.ahead.everyday > 0 && state.safe > 0) Text("You can spend about ${state.book.money.format(state.safe)} ${state.safeWhen}", color = colors.dim, style = Type.small)
                     }
                     IconButton(R.drawable.ic_home, "Open Capful", color = colors.dim) { onApp(Intent.ACTION_MAIN) }
                     IconButton(R.drawable.ic_close, "Close", color = colors.dim) { leave() }

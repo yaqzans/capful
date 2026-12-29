@@ -105,7 +105,7 @@ internal fun InsightsTab(state: HomeState, actions: Actions, open: (Over) -> Uni
                 }
             }
         }
-        if (state.budget.ready) item("budget") { BudgetInsight(state, open) }
+        item("budget") { BudgetInsight(state, open) }
         item("know") { WorthKnowing(state, actions, open, onLook) }
         if (m.kinds.isNotEmpty() && m.kinds[on].first != null) item("less") { SpendLess(state, months, m.kinds[on].first!!, actions) }
         if (state.entries.any { it.spending > 0 }) item("months") {
@@ -148,12 +148,13 @@ internal fun InsightsTab(state: HomeState, actions: Actions, open: (Over) -> Uni
 
 /** The budget next to where the money went. Always here, also after "Not now". */
 @Composable
-private fun BudgetInsight(state: HomeState, open: (Over) -> Unit) = Section("Your budget", action = (if (state.settings.keep == null) "Make one" else "Open") to { open(Over.Budget) }) {
-    val b = state.budget
-    if (b.keep == null) Text("Say how much you want to keep each month, and it works out what you can spend on what.", Modifier.padding(horizontal = Side), colors.dim, style = Type.small)
+private fun BudgetInsight(state: HomeState, open: (Over) -> Unit) = Section("Your plan", action = (if (state.settings.choice == null) "Make one" else "Open") to { open(Over.Budget) }) {
+    val p = state.plan; val hidden = state.settings.hidden
+    if (p.choice == null) Text("Say how much to save each month, or how much to spend at most, and I work out what that means for each day.", Modifier.padding(horizontal = Side), colors.dim, style = Type.small)
     else {
-        val a = b.advice.firstOrNull()
-        Item({ Tile(a?.kind?.icon ?: R.drawable.ic_check) }, if (state.settings.hidden) (if (b.good) "On budget" else "A bit fast so far") else b.verdict, if (state.settings.hidden) "" else a?.let { "${it.title}. ${it.what}" } ?: "Nothing to do. Carry on like this.", last = true, onClick = { open(Over.Budget) })
+        val a = state.budget.advice.firstOrNull(); val over = p.over
+        val more = if (hidden) "" else if (over != null) "${over.first.kind.label} is ${state.sum(-over.first.left)} over." + (over.second?.let { " ${it.kind.label} has ${state.sum(it.left)} to spare." } ?: "") else a?.let { "${it.title}. ${it.what}" } ?: "Nothing to do. Carry on like this."
+        Item({ Tile((over?.first?.kind ?: a?.kind)?.icon ?: R.drawable.ic_check) }, if (hidden) (if (p.tight) "A bit fast so far" else "Going well") else p.verdict, more, last = true, onClick = { open(Over.Budget) })
     }
 }
 

@@ -61,7 +61,7 @@ internal fun HomeTab(state: HomeState, reply: Reply?, actions: Actions, typed: S
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
             val on = state.settings.layout.filter { it.on }.map { it.block }
             item("top") { MonthTop(state, Block.LINE in on, { actions.set(Settings.HIDDEN, if (state.settings.hidden) "no" else "yes") }) { open(Over.Settings) } }
-            if (state.entries.any { it.spending > 0 }) item("glance") { Glance(state) { open(Over.Payday) } }
+            if (state.entries.any { it.spending > 0 }) item("glance") { Glance(state, open = open) }
             if (state.entries.any { it.spending > 0 }) item("tip") { Tip(state, actions, "home", "Drag the handle on the graph to see any day, back or ahead.") }
             // Later, when there is something to ask about.
             item("tip.ask") { if ("tip.home" in state.settings.no && state.entries.size > 14) Tip(state, actions, "ask", "You can ask, too: “how much on food last week?” Just type it.", R.drawable.ic_ask) }
@@ -164,7 +164,7 @@ private fun TheOneNotice(state: HomeState, actions: Actions, open: (Over) -> Uni
                     Small("Look back", true) { open(Over.Back(gone.month)) }
                     // What was kept and is still lying around.
                     val over = if (state.settings.hidden) 0 else minOf(app.hishab.core.Aside.leftover(state.entries, gone, state.zone, state.shelves), state.ahead.spendable - state.ahead.due) / money.one * money.one
-                    if (over >= 10 * money.one && state.settings.keep != null) Small("Put the ${money.format(over)} you kept aside") { actions.aside(state.toPutAside(over).let { p -> val rest = over - p.sumOf { it.second }; if (rest > 0) p + (null to rest) else p }); actions.turnDown("month ${gone.month}") }
+                    if (over >= 10 * money.one && state.settings.choice != null) Small("Put the ${money.format(over)} you kept aside") { actions.aside(state.toPutAside(over).let { p -> val rest = over - p.sumOf { it.second }; if (rest > 0) p + (null to rest) else p }); actions.turnDown("month ${gone.month}") }
                     Small("Okay") { actions.turnDown("month ${gone.month}") }
                 }
             }

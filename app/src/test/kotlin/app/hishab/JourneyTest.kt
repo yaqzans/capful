@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import app.hishab.core.AccountType
@@ -120,7 +121,7 @@ class JourneyTest : Screens() {
     /** What someone wants to know next is one touch away, or simply there. */
     @Test fun thingsWorthKnowing() {
         usualLife(); show()
-        tap("You can spend"); need("Comes in each month"); picture("know-safe"); tapLast("Spent"); need("ordinary day"); picture("know-today")
+        tap("You can spend"); need("Comes in each month"); picture("know-safe"); press("Close"); tap("Spent"); need("ordinary day"); picture("know-today"); press("Close")
         write("coffee 4.50"); need("Leaves"); picture("know-leaves"); press("Save"); say("coffee 4.50"); say("coffee 4.50"); need("coffee this week"); picture("know-third")
         say("sam paid me back 40"); need("all square"); press("Close")
         history(); tap("Coffee"); need("Bought"); picture("know-entry"); press("Back")
@@ -577,23 +578,32 @@ class JourneyTest : Screens() {
 
     /** One number to choose. Then it says what is left, what goes too fast, and it can be changed and stopped. */
     @Test fun theBudget() {
-        usualLife(mapOf(Store.NO to "tour|tip.home|tip.ask|tip.money|tip.wheel|peek.settings")); show()
-        find("Want to keep some money?"); picture("budget-offer"); tap("Show me"); need("How much do you want to keep?"); picture("budget-choose")
-        tap("Use this budget"); need("Section by section"); picture("budget")
-        val b = state().budget; assertTrue("${b.keep}", b.keep!! > 0); assertEquals(b.easy, b.keep!!)
-        compose.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performTouchInput { down(center); repeat(12) { moveBy(Offset(0f, -40f)); advanceEventTime(20) }; up() }; settle(); picture("budget-more")
-        press("Back"); need("Your budget"); picture("budget-home"); tap("You can spend"); picture("budget-safe")
-        say("lunch 9"); need("for food"); picture("budget-receipt")
-        say("how is my budget"); need("left this month"); say("how much is left for food?"); need("left for food this month"); picture("budget-asked")
-        say("i want to save 100 a month"); need("a month. You can spend"); assertEquals(10_000L, state().settings.keep); picture("budget-said")
-        tap("Insights"); find("Worth knowing"); picture("budget-insights")
-        tap("Home"); press("Settings"); tap("Budget"); tap("Stop using it"); assertNull(state().settings.keep)
+        usualLife(mapOf(Store.NO to "tour|tip.home|tip.ask|tip.money|tip.wheel|peek.settings")); show(); picture("plan-home-none")
+        tap("You can spend"); need("Each day you can spend"); picture("plan-spend-none"); press("Close"); tap("At this pace"); need("ordinary day"); picture("plan-end"); press("Close"); tap("Spent"); need("Spent today"); picture("plan-spent"); need("Other days"); press("Close")
+        find("Want to save some money?"); picture("plan-offer"); tap("Show me"); need("Question 1 of 3"); picture("plan-1"); tap("Next"); need("Question 2 of 3"); picture("plan-2"); tap("Next"); need("Question 3 of 3"); picture("plan-3")
+        tap("Both"); picture("plan-3-both"); tap("Save"); tap("Use this"); need("That's all there is to do"); picture("plan"); assertTrue(state().settings.keep!! > 0); assertNull(state().settings.spend)
+        tap("Okay"); down(); picture("plan-more"); down(); picture("plan-end-of-page"); press("Back"); need("Your plan"); picture("plan-home")
+        tap("You can spend"); need("Today you can spend"); picture("plan-spend"); tap("Spend"); need("Keep it like this"); picture("plan-spend-other"); tap("Keep it like this"); assertTrue(state().settings.spend!! > 0); assertNull(state().settings.keep)
+        say("lunch 9"); need("more than today had"); picture("plan-receipt"); say("how is my budget"); need("From tomorrow"); picture("plan-asked")
+        say("i want to save 100 a month"); need("you can spend"); assertEquals(10_000L, state().settings.keep); say("spend 300 and save 200"); need("Both fit"); assertEquals(30_000L to 20_000L, state().settings.spend to state().settings.keep); picture("plan-said")
+        tap("Insights"); find("Your plan"); picture("plan-insights"); tap("Home"); press("Settings"); tap("Budget"); find("Stop using it"); tap("Stop using it"); assertNull(state().settings.choice)
+    }
+    private fun down() { compose.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performTouchInput { down(center); repeat(14) { moveBy(Offset(0f, -40f)); advanceEventTime(20) }; up() }; settle() }
+
+    /** Any section, only where they want one, and one that is over takes from one with room. */
+    @Test fun theLimits() {
+        usualLife(mapOf(Settings.KEEP to "20000")); show(); press("Settings"); tap("Budget"); find("Set one"); tap("Set one"); need("Pick a section"); picture("limits-none")
+        tap("Food"); need("At most, each month"); picture("limit-sheet"); tap("Set this limit"); assertTrue(state().settings.limit(Category.FOOD)!! > 0); need("Everything else"); picture("limits-one")
+        press("Back"); press("Back"); press("Back"); say("got 1200 from freelance work"); say("limit food to 5"); assertEquals(500L, state().settings.limit(Category.FOOD)); say("limit fun to 900"); say("lunch 9"); picture("limit-receipt"); need("over your"); tap("Done"); assertEquals(listOf("Food", "Fun"), state().plan.limits.map { it.kind.label }); assertTrue("${state().plan.over}", state().plan.over?.second != null); val take = hasText("from Fun", substring = true)
+        compose.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performScrollToNode(take); settle(); picture("limit-over")
+        val food = state().settings.limit(Category.FOOD)!!; compose.onAllNodes(take and hasClickAction())[0].performClick(); settle(); assertTrue(state().settings.limit(Category.FOOD)!! > food); assertTrue(state().plan.limits.first { it.kind == Category.FOOD }.left == 0L); assertFalse(there("Take it from there?"))
+        say("how much is left for food?"); need("left for food this month")
     }
 
     /** By typing and by hand: it is there, the budget makes room, and putting something aside brings it closer. */
     @Test fun savingForSomething() {
         usualLife(); show()
-        say("save 1200 for a laptop by june"); need("a month. It's on your budget page"); picture("goal-said")
+        say("save 1200 for a laptop by june"); need("on your plan"); picture("goal-said")
         val g = state().goals.single(); assertEquals("Laptop" to 120_000L, g.name to g.amount); assertEquals(java.time.LocalDate.of(2027, 6, 1), g.by); assertTrue(state().settings.keep!! > 0)
         say("put 50 aside for the laptop"); need("50\u00A0caps of 1,200\u00A0caps for Laptop"); picture("goal-put")
         assertEquals(5_000L, g.saved(state().entries, state().shelves)); assertEquals("Laptop", state().entries.first { it.kind == Kind.TRANSFER && it.note.isNotEmpty() }.note)
@@ -603,7 +613,7 @@ class JourneyTest : Screens() {
         press("Settings"); tap("Budget"); find("Something else"); tap("Something else"); need("What are you saving for?"); write("Trip"); pad("9000"); picture("goal-new"); tap("By when?"); picture("goal-day"); tap("OK"); need("more than you can spare"); picture("goal-much"); tap("Save")
         assertEquals(listOf("Laptop", "Trip"), state().goals.map { it.name })
         find("Laptop"); tap("Laptop"); need("Change Laptop"); compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("Notebook"); settle(); tap("Save"); assertTrue(state().goals.first { it.name == "Notebook" }.saved(state().entries, state().shelves) > 0)
-        press("Back"); press("Back"); say("how much have i saved for the notebook?"); need("saved for Notebook"); say("can i afford a phone for 900?"); need("more than your budget"); picture("goal-afford")
+        press("Back"); press("Back"); say("how much have i saved for the notebook?"); need("saved for Notebook"); say("can i afford a phone for 900?"); need("more than your plan"); picture("goal-afford")
     }
     private fun saveAside() { compose.onAllNodes(hasText("aside", substring = true) and hasClickAction()).let { it[it.fetchSemanticsNodes().lastIndex] }.performClick(); settle() }
 
@@ -629,7 +639,7 @@ class JourneyTest : Screens() {
         say("add a wallet called GoPay with 50"); assertEquals(5_000L, balance(state().book.accounts.single { it.name == "GoPay" })); say("rename GoPay to Grab"); assertTrue(state().book.accounts.any { it.name == "Grab" })
         say("add bill gym 30 every month on the 5th"); need("It writes itself down"); assertEquals(3_000L, state().bills.single { it.name == "Gym" }.amount); say("gym is 35 a month"); assertEquals(3_500L, state().bills.single { it.name == "Gym" }.amount); say("cancel gym"); assertTrue(state().bills.none { it.name == "Gym" }); say("undo"); assertTrue(state().bills.any { it.name == "Gym" })
         say("sam will pay me back by friday"); need("I'll remind you about Sam"); assertTrue(state().settings.due("Sam") != null)
-        say("open my budget"); need("How much do you want to keep?"); press("Back"); say("show insights"); need("Where it went"); tap("Home"); say("find pizza"); press("Back"); say("show sam"); picture("typed-person"); press("Back")
+        say("open my budget"); need("Question 1 of 3"); press("Back"); say("show insights"); need("Where it went"); tap("Home"); say("find pizza"); press("Back"); say("show sam"); picture("typed-person"); press("Back")
         say("dark mode"); assertEquals(Look.DARK, state().settings.look); say("rename fun to playtime"); assertTrue(state().book.kinds.any { it.label == "Playtime" })
         say("bought meds for 40 that sam will pay be back later for"); latest().single().let { assertEquals(listOf<Any?>(Kind.LEND, 4_000L, "Sam"), listOf(it.kind, it.amount, it.person)); assertTrue(it.note, it.note.startsWith("med")) }; picture("typed-meds")
     }
@@ -664,10 +674,14 @@ class JourneyTest : Screens() {
         compose.onNodeWithContentDescription("Any day of the month").performTouchInput { up() }; settle(); compose.mainClock.advanceTimeBy(400); assertFalse(there("A month before"))
     }
 
-    /** The first days there is nothing to go by yet, and it says so. */
+    /** Pay that is different every time: it goes by what is there. */
+    private fun say2(what: String) { press("Back"); press("Back"); say(if (what == "It varies") "my pay varies" else what); assertEquals(app.hishab.core.Payday.Never, state().settings.paid) }
+
+    /** From the first day, without waiting two weeks. */
     @Test fun aBudgetTooEarly() {
         life(opening + listOf(Entry(Kind.EXPENSE, 900, 1, category = Category.FOOD, note = "lunch", at = ago(3)))); show()
-        press("Settings"); picture("settings-budget"); tap("Budget"); need("Ready in"); picture("budget-early"); tap("Not known yet"); pad("2100"); tap("Save"); need("2,100")
+        press("Settings"); picture("settings-budget"); tap("Budget"); need("Question 1 of 3"); picture("budget-early"); tap("The same each month"); pad("2100"); tap("Save"); need("About 2,100\u00A0caps a month"); tap("Next"); need("Nothing? That's fine too."); tap("Next"); tap("Use this"); need("That's all there is to do"); assertTrue(state().plan.day > 0); picture("budget-early-plan")
+        say2("It varies")
     }
 
     /** Once, the settings unfold from their corner. Then they never do that again. */

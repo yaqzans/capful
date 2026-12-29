@@ -545,7 +545,7 @@ class Store(private val database: HishabDatabase, private val now: () -> Long = 
         if (new.one > old.one) {
             dao.multiply(new.one / old.one)
             dao.multiplyBills(new.one / old.one)
-            dao.settings().first().filter { it.name.startsWith(Settings.LIMIT) || it.name == Settings.KEEP || it.name == Settings.INCOME }.forEach { s -> s.value.toLongOrNull()?.let { dao.set(SettingRow(s.name, (it * (new.one / old.one)).toString())) } }
+            dao.settings().first().filter { it.name.startsWith(Settings.LIMIT) || it.name == Settings.KEEP || it.name == Settings.SPEND || it.name == Settings.INCOME }.forEach { s -> s.value.toLongOrNull()?.let { dao.set(SettingRow(s.name, (it * (new.one / old.one)).toString())) } }
         }
         if (new.one > old.one) {
             val by = new.one / old.one
@@ -618,11 +618,8 @@ class Store(private val database: HishabDatabase, private val now: () -> Long = 
         if (goal != null && old != null && goal.name != old) dao.put(now.entries.filter { it.kind == Kind.TRANSFER && it.note.equals(old, true) }.map { it.copy(note = goal.name).toRow() })
         if (goal != null) {
             val need = all.sumOf { g -> g.monthly(g.amount - g.saved(now.entries, now.shelves), now.today) ?: 0 }
-            val most = if (now.budget.ready) minOf(need, now.budget.most) else need
-            if (most > (now.settings.keep ?: 0)) {
-                if (now.budget.ready && now.budget.income == null) set(Settings.INCOME, now.budget.coming.toString())
-                set(Settings.KEEP, most.toString())
-            }
+            val most = if (now.plan.comes != null) minOf(need, now.plan.rest) else need
+            if (most > now.plan.save) set(Settings.KEEP, most.toString())
         }
     }
 

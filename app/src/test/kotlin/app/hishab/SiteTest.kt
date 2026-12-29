@@ -48,7 +48,7 @@ class SiteTest : Screens() {
         tap("Insights"); shot("insights")
         tap("Home"); press("Number pad"); pad("12"); tapLast("Food"); shot("entry"); press("Close")
         press("Settings"); tap("Sections"); shot("sections"); press("Back"); press("Back")
-        press("Settings"); tap("Budget"); shot("budget-choose"); press("Back"); press("Back"); tap("Home"); say("save 300 a month"); press("Close"); press("Settings"); tap("Budget"); shot("budget"); tap("Stop using it"); press("Back")
+        press("Settings"); tap("Budget"); tap("Next"); tap("Next"); shot("budget-choose"); press("Back"); press("Back"); press("Back"); press("Back"); tap("Home"); say("save 300 a month"); press("Close"); press("Settings"); tap("Budget"); tap("Okay"); shot("budget"); tap("Stop using it"); press("Back")
         tap("Insights"); find("Your week"); tapLast("Open the report"); shot("week"); press("Back"); tap("Home")
         say("lunch 12, bus 2 and lent Maya 20"); shot("saved")
     }

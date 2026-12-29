@@ -90,7 +90,7 @@ class SameNameTest : Screens() {
     /** Somebody new: nothing is made up, and it asks once when they get paid. */
     @Test fun theFirstWeek() {
         life(listOf(Entry(Kind.OPENING, 300_000, 2, at = ago(1)), Entry(Kind.EXPENSE, 1_200, 1, category = app.hishab.core.Category.FOOD, note = "lunch", at = ago(0))), currency = "USD"); show()
-        need("You can spend"); need("Still learning"); need("When do you get paid?"); picture("first-week"); tap("You can spend"); need("it has to last a month"); picture("first-week-open"); say("i get paid on the 25th"); until("You get paid"); assertEquals("m25", state().settings.paid!!.write()); picture("first-week-payday")
+        need("You can spend"); need("Still learning"); need("When do you get paid?"); picture("first-week"); tap("You can spend"); need("it has to last a month"); picture("first-week-open"); press("Close"); say("i get paid on the 25th"); until("You get paid"); assertEquals("m25", state().settings.paid!!.write()); picture("first-week-payday")
     }
 
     @Test fun anotherNameOnTheirPage() {

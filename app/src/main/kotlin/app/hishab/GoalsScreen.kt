@@ -35,7 +35,7 @@ private fun HomeState.said(m: YearMonth) = m.month.getDisplayName(TextStyle.FULL
 /** What is being saved for, how far it is, and what it takes. On the budget page, because it is the reason to have one. */
 @Composable
 internal fun SavingFor(state: HomeState, actions: Actions, open: (Over) -> Unit) = Section("Saving for") {
-    if (state.goals.isEmpty()) Text("A laptop, a trip, a rainy day. Say what it costs and when, and the budget makes room for it.", Modifier.padding(start = Side, end = Side, bottom = 2.dp), colors.dim, style = Type.small)
+    if (state.goals.isEmpty()) Text("A laptop, a trip, a rainy day. Say what it costs and when, and your plan makes room for it.", Modifier.padding(start = Side, end = Side, bottom = 2.dp), colors.dim, style = Type.small)
     state.goals.forEach { g -> GoalRow(state, g, actions, open) }
     Another(if (state.goals.isEmpty()) "Save for something" else "Something else") { open(Over.SaveFor()) }
 }
@@ -58,7 +58,7 @@ internal fun ColumnScope.GoalRow(state: HomeState, g: Goal, actions: Actions, op
         if (!there) Text(when {
             each != null && g.by!! <= state.today -> "The day has come. ${state.f(left)} to go."
             each != null -> "${state.f(each)} a month to be there in time"
-            else -> state.settings.keep?.takeIf { it > 0 }?.let { k -> Goal.ready(left, k, state.today)?.let { "Keeping ${state.f(k)} a month, it's there in ${state.said(it)}" } } ?: "${state.f(left)} to go"
+            else -> state.plan.save.takeIf { it > 0 }?.let { k -> Goal.ready(left, k, state.today)?.let { "Saving ${state.f(k)} a month, it's there in ${state.said(it)}" } } ?: "${state.f(left)} to go"
         }, color = colors.dim, style = Type.small)
     }
 }
@@ -82,7 +82,7 @@ internal fun SaveForScreen(state: HomeState, old: Goal?, actions: Actions, onClo
     val each = new.monthly(left, state.today) ?: 0
     // The other ones need their part as well.
     val others = state.goals.filter { it.name != old?.name }.sumOf { g -> g.monthly(g.amount - g.saved(state.entries, state.shelves), state.today) ?: 0 }
-    val spare = state.budget.takeIf { it.ready }?.let { maxOf(it.most - others, 0) }
+    val spare = if (state.plan.comes == null) null else maxOf((if (state.budget.ready) minOf(state.budget.most, state.plan.rest) else state.plan.rest) - others, 0)
     val taken = state.goals.any { it.name != old?.name && it.name.equals(name.trim(), true) }
     AskAmount(
         if (old == null) "What are you saving for?" else "Change ${old.name}", money, text, { text = it }, "Save", { actions.setGoal(new, old?.name); onClose() }, onClose,
@@ -107,18 +107,18 @@ internal fun SaveForScreen(state: HomeState, old: Goal?, actions: Actions, onClo
 }
 
 @Composable
-internal fun PutAsideScreen(state: HomeState, goal: Goal, actions: Actions, onDone: () -> Unit, onClose: () -> Unit) {
+internal fun PutAsideScreen(state: HomeState, /** Null is just for savings. */ goal: Goal?, actions: Actions, onDone: () -> Unit, onClose: () -> Unit) {
     val money = state.book.money
-    val left = (goal.amount - goal.saved(state.entries, state.shelves)).coerceAtLeast(0)
-    val usual = (goal.monthly(left, state.today) ?: state.settings.keep ?: 0).coerceAtMost(left)
+    val left = goal?.let { (it.amount - it.saved(state.entries, state.shelves)).coerceAtLeast(0) } ?: 0
+    val usual = if (goal == null) state.plan.toSave else (goal.monthly(left, state.today) ?: state.plan.save).coerceAtMost(left)
     var text by rememberSaveable { mutableStateOf(if (usual > 0) money.toTyped(usual) else "") }
     val from = state.book.accounts.filter { it.type.spendable && it.type != AccountType.CREDIT }
     var place by rememberSaveable { mutableLongStateOf(from.maxByOrNull { state.summary.accounts[it.id] ?: 0 }?.id ?: state.book.usual) }
     BackHandler(onBack = onClose)
     val amount = money.parse(text) ?: 0
     AskAmount(
-        "How much for ${goal.name}?", money, text, { text = it }, if (amount > 0) "Put ${money.format(amount)} aside" else "Type how much", { actions.aside(listOf(goal.name to amount), place); onDone() }, onClose,
-        hint = "It moves to ${state.book.accounts.find { it.type == AccountType.SAVINGS }?.name ?: "a new place called Savings"}. ${state.f(left)} to go.", enabled = amount > 0,
+        if (goal != null) "How much for ${goal.name}?" else "How much into savings?", money, text, { text = it }, if (amount > 0) "Put ${money.format(amount)} aside" else "Type how much", { actions.aside(listOf(goal?.name to amount), place); onDone() }, onClose,
+        hint = "It moves to ${state.book.accounts.find { it.type == AccountType.SAVINGS }?.name ?: "a new place called Savings"}." + if (goal != null) " ${state.f(left)} to go." else if (usual > 0) " ${state.f(usual)} is what's still missing this month." else "", enabled = amount > 0,
     ) { if (from.size > 1) PlaceChips(from, place, center = true) { place = it.id } }
 }
 
@@ -175,7 +175,7 @@ internal fun PaydayNotice(state: HomeState, actions: Actions) {
     val parts = remember(state.entries, state.goals) { state.toPutAside(pay.amount) }
     val sum = parts.sumOf { it.second }
     val names = parts.mapNotNull { it.first }
-    Notice(R.drawable.ic_savings, "Payday. Put ${state.f(sum)} aside now?", detail = if (names.isEmpty()) "Then it can't get spent by accident." else "For ${if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " and " + names.last()}, before it gets spent.") {
+    Notice(R.drawable.ic_savings, (if (state.plan.comes == null) "Money came in. Put " else "Payday. Put ") + "${state.f(sum)} aside now?", detail = if (names.isEmpty()) "Then it can't get spent by accident." else "For ${if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " and " + names.last()}, before it gets spent.") {
         Chips(Modifier.padding(start = 34.dp, top = 10.dp)) {
             Small("Put it aside", true) { actions.aside(parts, pay.account) }
             Small("Not this time") { actions.turnDown("pay ${pay.id}") }

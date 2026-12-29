@@ -99,7 +99,7 @@ data class HomeState(
         )
     }
     val reader by lazy { MessageReader(book, parser, summary.owed.map { it.first }) }
-    private val ask by lazy { Ask(book, entries, summary, today, zone, bills, budget.takeIf { it.keep != null }, goals) }
+    private val ask by lazy { Ask(book, entries, summary, today, zone, bills, budget.takeIf { it.keep != null }, goals, plan) }
 
     /** What the owner said to always pay with: a note or "#FOOD", and the account. */
     val rules: Map<String, Long> = learned.mapNotNull { (key, l) -> l.account?.let { key to it } }.toMap()
@@ -111,10 +111,14 @@ data class HomeState(
     /** What each place went through lately. */
     val placeMonths by lazy { app.hishab.core.PlaceMonth.of(entries, book.accounts, summary.accounts, today, zone) }
     val ahead by lazy { Ahead(book, entries, summary, bills, today, zone, settings.paid, settings.income) }
-    val budget by lazy { app.hishab.core.Budget(book, entries, bills, months, today, zone, settings.keep, settings.income, settings::limit) }
+    private fun budget(keep: Long?) = app.hishab.core.Budget(book, entries, bills, months, today, zone, keep, settings.income, settings::limit)
+    /** What was chosen, and everything that follows from it. */
+    val plan by lazy { app.hishab.core.Plan(book, entries, summary, bills, ahead, budget(null), settings.choice, settings::limit, today, zone) }
+    /** What is usual for each section, and what could be less. */
+    val budget by lazy { budget(if (settings.choice == null) null else plan.save) }
 
     /** Advice, orders and things to remember. */
-    val wise by lazy { app.hishab.core.Wise(book, entries, summary, today, zone, bills, ahead, budget, settings.goals, settings.memos) }
+    val wise by lazy { app.hishab.core.Wise(book, entries, summary, today, zone, bills, ahead, budget, settings.goals, settings.memos, plan) }
 
     val goals get() = settings.goals
 
@@ -130,8 +134,8 @@ data class HomeState(
 
     /** Pay that just came in, when some of it should be put aside and hasn't been. */
     val payday: Entry? by lazy {
-        if ((settings.keep ?: 0) <= 0 && goals.isEmpty()) null
-        else app.hishab.core.Aside.payday(entries, today, zone, budget.income, shelves)?.takeIf { "pay ${it.id}" !in settings.no && toPutAside(it.amount).isNotEmpty() }
+        if (plan.save <= 0 && goals.isEmpty()) null
+        else app.hishab.core.Aside.payday(entries, today, zone, plan.comes, shelves, plan.toSave)?.takeIf { "pay ${it.id}" !in settings.no && toPutAside(it.amount).isNotEmpty() }
     }
 
     /** What goes away and for what: what each goal takes, and the rest for the first one without a day. */
@@ -139,7 +143,7 @@ data class HomeState(
         val left = goals.associate { it.name to it.amount - it.saved(entries, shelves) }.filterValues { it > 0 }
         val needs = goals.mapNotNull { g -> left[g.name]?.let { l -> g.monthly(l, today)?.let { g.name to it } } }
         val open = goals.firstOrNull { it.by == null && it.name in left }
-        return app.hishab.core.Goal.split(minOf(maxOf(settings.keep ?: 0, needs.sumOf { it.second }), most), needs).flatMap { (name, sum) ->
+        return app.hishab.core.Goal.split(minOf(maxOf(if (plan.comes == null) plan.toSave else plan.save, needs.sumOf { it.second }), most), needs).flatMap { (name, sum) ->
             if (name != null || open == null) listOf(name to sum) else minOf(sum, left.getValue(open.name)).let { some -> listOf(open.name as String? to some, null to sum - some) }
         }.filter { it.second > 0 }.let { parts ->
             // A few left over are not worth a line of their own: they go to the first one.
@@ -149,8 +153,9 @@ data class HomeState(
         }
     }
 
-    /** What can be spent today. With a budget, what is to be kept is not there to be spent. */
-    val safe: Long by lazy { if (settings.keep != null && budget.ready) minOf(ahead.aDay, budget.aDay) else ahead.aDay }
+    /** What can be spent: still today, once something was chosen, and otherwise on any day. */
+    val safe: Long by lazy { if (settings.choice != null) maxOf(plan.left, 0) else ahead.aDay }
+    val safeWhen: String get() = if (settings.choice != null) "today" else "a day"
     val months: List<MonthView> by lazy { Months.view(entries, today, zone) }
 
     /** The answer, when what is typed is a question. */

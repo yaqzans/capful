@@ -53,8 +53,9 @@ object Aside {
     private fun day(e: Entry, zone: ZoneId) = Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
 
     /** The pay of the last three days, as long as nothing went into savings after it. */
-    fun payday(entries: List<Entry>, today: LocalDate, zone: ZoneId, income: Long?, savings: Set<Long>): Entry? {
-        val pay = entries.filter { it.kind == Kind.INCOME && it.account !in savings && day(it, zone).let { d -> d <= today && d > today.minusDays(3) } && income != null && it.amount * 2 >= income }.maxByOrNull { it.at } ?: return null
+    fun payday(entries: List<Entry>, today: LocalDate, zone: ZoneId, income: Long?, savings: Set<Long>, /** From how much on it is worth asking, when nobody knows what comes in. */ least: Long? = null): Entry? {
+        val from = income?.let { (it + 1) / 2 } ?: least?.takeIf { it > 0 } ?: return null
+        val pay = entries.filter { it.kind == Kind.INCOME && it.account !in savings && day(it, zone).let { d -> d <= today && d > today.minusDays(3) } && it.amount >= from }.maxByOrNull { it.at } ?: return null
         return pay.takeIf { p -> entries.none { it.kind == Kind.TRANSFER && it.toAccount in savings && (it.at > p.at || it.at == p.at && it.id > p.id) } }
     }
 

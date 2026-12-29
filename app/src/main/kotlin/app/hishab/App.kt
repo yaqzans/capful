@@ -155,9 +155,19 @@ internal sealed interface Over {
     data object NewPerson : Over
     data object Week : Over
     data object Budget : Over
+    /** The most for a section. */
+    data object Limits : Over
+
+    /** These come up from below, over what is there. */
+    sealed interface Low : Over
+    data object Spend : Low
+    data object End : Low
+    data object Spent : Low
+    data class Cap(val kind: String) : Low
     /** Something to save for. Null is a new one. */
     data class SaveFor(val name: String? = null) : Over
-    data class PutAside(val name: String) : Over
+    /** Null is for nothing in particular. */
+    data class PutAside(val name: String? = null) : Over
     data class Free(val name: String? = null, val keep: Boolean = false) : Over
 
     /** What can be done here, and where. */
@@ -203,7 +213,8 @@ fun AppScreen(
     // Kept while the screen slides away, so it does not go blank.
     var last by remember { mutableStateOf(overs.lastOrNull()) }
     var depth by remember { mutableIntStateOf(overs.size) }
-    fun open(what: Over) { last = what; overs = overs + what; depth = overs.size }
+    var low by remember { mutableStateOf<Over.Low?>(null) }
+    fun open(what: Over) { if (what is Over.Low) { low = what; return }; low = null; last = what; overs = overs + what; depth = overs.size }
     val close: () -> Unit = { overs = overs.dropLast(1); overs.lastOrNull()?.let { last = it; depth = overs.size } }
     var looking by remember { mutableStateOf(Looking()) }
     fun look(at: Looking) { looking = at; open(Over.History) }
@@ -215,6 +226,7 @@ fun AppScreen(
     LaunchedEffect(reply?.at, reply?.line, reply?.entries?.map { it.id }) {
         val r = reply ?: return@LaunchedEffect
         // "Open my budget": there it is, and the answer has done its work.
+        low = null
         if (r.go != null || r.tab != null) { overs = emptyList(); r.tab?.let { tab = it }; (r.go as? Over)?.let(::open); actions.closeReply(); return@LaunchedEffect }
         when (r.tone) {
             Reply.Tone.DONE -> if (r.entries.sumOf { it.totalChange } > 0) feel.moneyIn() else feel.saved()
@@ -237,7 +249,7 @@ fun AppScreen(
     val icons = remember(state.book) { state.book.kinds.map { it.icon } }
     CompositionLocalProvider(LocalSectionIcons provides icons) { Box(Modifier.fillMaxSize().background(colors.ground)) {
         // While something covers them, the sections can't be touched or read aloud.
-        Column(if (overs.isNotEmpty()) Modifier.clearAndSetSemantics {} else Modifier) {
+        Column(if (overs.isNotEmpty() || low != null) Modifier.clearAndSetSemantics {} else Modifier) {
             val places = rememberSaveableStateHolder()
             // Whatever scrolls up goes under this strip, not through the clock and the battery.
             Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(colors.hero).zIndex(1f))
@@ -264,7 +276,8 @@ fun AppScreen(
         }
         if (tab == Tab.HOME && overs.isEmpty() && "tour" in state.settings.no && PEEK !in state.settings.no) SettingsPeek(state, ::open) { actions.turnDown(PEEK) }
         AnimatedVisibility(
-            overs.isNotEmpty(), Modifier.pointerInput(Unit) {},
+            // Neither can what is behind something that came up from below.
+            overs.isNotEmpty(), Modifier.pointerInput(Unit) {}.then(if (low != null) Modifier.clearAndSetSemantics {} else Modifier),
             enter = slideInVertically(tween(260, easing = Settle)) { it / 8 } + fadeIn(tween(140)),
             exit = slideOutVertically(tween(180)) { it / 8 } + fadeOut(tween(140)),
         ) {
@@ -279,6 +292,16 @@ fun AppScreen(
                     LaunchedEffect(overs) { if (over !in overs) pages.removeState(key) }
                     pages.SaveableStateProvider(key) { OverScreen(over, state, actions, local, looking, { looking = it }, ::open, close) { overs = emptyList(); tab = Tab.HOME } }
                 } }
+            }
+        }
+        low?.let { l ->
+            Sheet(l, { if (low == l) low = null }) { leave ->
+                when (l) {
+                    Over.Spend -> SpendSheet(state, actions, ::open, leave)
+                    Over.End -> EndSheet(state, ::open, leave)
+                    Over.Spent -> SpentSheet(state, ::open) { low = null; look(Looking()) }
+                    is Over.Cap -> state.book.kinds.find { it.name == l.kind }?.let { CapSheet(state, it, actions, leave) }
+                }
             }
         }
     } }
@@ -300,11 +323,13 @@ private fun OverScreen(over: Over, state: HomeState, actions: Actions, local: St
         Over.NewPlace -> NewPlaceScreen(state, { name, type, amount -> actions.addAccount(name, type, amount); close() }, close)
         is Over.Person -> PersonScreen(state, over.name, actions, open, close)
         Over.Budget -> BudgetScreen(state, actions, open, close)
+        Over.Limits -> LimitsScreen(state, actions, open, close)
+        is Over.Low -> Unit
         Over.Lock -> LockPage(state, actions, close)
         Over.Payday -> PaydayPage(state, actions, close)
         Over.Memos -> MemosPage(state, actions, close)
         is Over.SaveFor -> SaveForScreen(state, state.goals.find { it.name == over.name }, actions, close)
-        is Over.PutAside -> state.goals.find { it.name == over.name }?.let { PutAsideScreen(state, it, actions, home, close) }
+        is Over.PutAside -> { val goal = state.goals.find { it.name == over.name }; if (goal != null || over.name == null) PutAsideScreen(state, goal, actions, home, close) }
         is Over.Free -> TrialScreen(state, state.trials.find { it.name == over.name }, over.keep, actions, close)
         is Over.Found -> {
             var at by remember { mutableStateOf(Looking(text = over.text, kind = over.kind?.let(state.book::kindNamed))) }
