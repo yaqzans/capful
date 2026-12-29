@@ -1,5 +1,6 @@
 package app.hishab
 
+import app.hishab.core.Namesakes
 import app.hishab.core.Habits
 import app.hishab.core.Entry
 import app.hishab.core.Kind
@@ -33,9 +34,14 @@ data class Reply(
     val tab: Tab? = null,
     /** It can be taken back with one touch. */
     val back: Boolean = false,
+    /** Whether it is the same John as before, and a way to say that it is another one. */
+    val whos: List<Namesakes.Same> = emptyList(),
     /** Tells two equal replies apart. */
     val at: Long = 0,
 ) {
+    /** One at a time: the one that waits for an answer, or the one that is new. */
+    val who: Namesakes.Same? get() = whos.find { !it.settled } ?: whos.find { it.new } ?: whos.singleOrNull()
+
     enum class Tone {
         /** Written down. */
         DONE,
@@ -134,6 +140,36 @@ class Chat(private val store: Store, private val now: () -> Long) {
         return first.copy(said = text, entries = new, line = if (old == null) "${kind.label} is a new section. Things like this go there from now on." else first.line, at = now()).also { reply.value = it }
     }
 
+    /** "Another John", "always this John" and "not spent yet", about what is on the receipt. */
+    private suspend fun answered(state: HomeState, text: String): Reply? {
+        val shown = reply.value?.takeIf { it.tone == Reply.Tone.DONE && it.ask == null && now() - it.at < REMEMBERED } ?: return null
+        if (NOT_SPENT.matches(text.trim().trimEnd('.', '!'))) shown.borrowedFor()?.let { (loan, spent) ->
+            store.delete(listOf(spent)); last = listOf(loan)
+            return shown.copy(entries = listOf(loan), line = "Okay, it's only borrowed. Write it down when you spend it.", at = now()).also { reply.value = it }
+        }
+        val who = shown.who ?: return null
+        val (answer, name) = Namesakes.answer(text, who) ?: return null
+        if (answer == Namesakes.Answer.OTHER) return somebodyElse(state, shown, who)
+        if (answer == Namesakes.Answer.ALWAYS) store.set(Settings.alwaysKey(who.said), name)
+        val entries = store.about(fresh(state, shown.entries), who.now, name); last = entries
+        return shown.copy(entries = entries, line = if (answer == Namesakes.Answer.ALWAYS) "Okay, ${who.said} is always ${if (name.equals(who.said, true)) "this one" else name} from now on." else aside(entries), whos = shown.whos.map { if (it === who) who.copy(now = name, always = answer == Namesakes.Answer.ALWAYS, settled = true, new = false) else it }, at = now()).also { reply.value = it }
+    }
+
+    /** A new person with that name. From now on it isn't always the same one. */
+    private suspend fun somebodyElse(state: HomeState, shown: Reply, who: Namesakes.Same): Reply {
+        val new = Namesakes.next(who.said, state.everybody + who.all)
+        store.unset(Settings.alwaysKey(who.said))
+        val entries = store.about(fresh(state, shown.entries), who.now, new); last = entries
+        return shown.copy(entries = entries, line = null, whos = shown.whos.filter { it !== who } + who.copy(now = new, all = who.all + new, always = false, settled = true, new = true), at = now()).also { reply.value = it }
+    }
+    private suspend fun fresh(state: HomeState, all: List<Entry>): List<Entry> { val now = (store.state.first() ?: state).entries; return all.map { e -> now.find { it.id == e.id } ?: e } }
+
+    private fun List<Namesakes.Same>.name(e: Entry): Entry = find { it.said.equals(e.person, true) }?.let { e.copy(person = it.now) } ?: e
+    /** Passed from one to another: how much of it was owed is known here. */
+    private fun passedOn(state: HomeState, all: List<Entry>, whos: List<Namesakes.Same>) = Namesakes.passedOn(all.map { whos.name(it) }) { who -> state.summary.owes.find { it.first.equals(who, true) }?.second ?: 0 }
+    private fun look(state: HomeState, entries: List<Entry>): List<Namesakes.Same> =
+        Namesakes.lookAll(entries, state.everybody, state.summary.owed.map { it.first }, state.summary.owes.map { it.first }, state.settings::always)
+
     private fun wish(state: HomeState, text: String) = if (waiting != null) null else app.hishab.core.Wish.read(text, state.book.money, state.today, state.goals)
 
     private fun tell(text: String, line: String) = Reply(text, Reply.Tone.TOLD, line = line).copy(at = now()).also { reply.value = it }
@@ -152,6 +188,13 @@ class Chat(private val store: Store, private val now: () -> Long) {
     private suspend fun sayIt(text: String, spoken: Boolean): Reply? {
         val state = store.state.first() ?: return Reply(text, Reply.Tone.LOST, line = "Open the app once to set it up.")
         if (text.isBlank()) return null
+        answered(state, text)?.let { return it }
+        // "Took 50 from another John"
+        if (waiting == null && text.any(Char::isDigit)) Namesakes.another(text, state.everybody)?.let { rest ->
+            val r = sayIt(rest, spoken) ?: return null
+            val name = r.entries.firstNotNullOfOrNull { it.person }
+            return if (r.tone != Reply.Tone.DONE || name == null) r else somebodyElse(state, r, r.whos.find { rest.contains(it.said, true) } ?: Namesakes.Same(name, name, listOf(name)))
+        }
         val how = back; back = null
         if (how != null && BACK.matches(text.trim().trimEnd('.', '!'))) { how(); return tell(text, "Taken back") }
         filed(state, text)?.let { (rest, name) -> return fileUnder(state, text, rest, name, spoken) }
@@ -228,9 +271,10 @@ class Chat(private val store: Store, private val now: () -> Long) {
         return when (heard) {
             is Talk.Heard.Save -> {
                 val r = heard.result
-                val saved = store.add(r.entries, r.daysAgo, r.every, r.time)
+                val whos = if (heard.ask == null && r.missing == null) look(state, r.entries) else emptyList()
+                val saved = store.add(passedOn(state, r.entries, whos), r.daysAgo, r.every, r.time)
                 saved.singleOrNull()?.let { remember(it.id, heard.said ?: text) }
-                done(saved, (if (heard.ask == null) aside(saved) else null) ?: r.why, heard.ask?.about(r.entries.zip(saved))).copy(missing = r.missing).also { before = heard.said ?: text; recent = (recent + were).takeLast(10) }
+                done(saved, (if (heard.ask == null) aside(saved) else null) ?: r.why, heard.ask?.about(r.entries.zip(saved))).copy(missing = r.missing, whos = whos).also { before = heard.said ?: text; recent = (recent + were).takeLast(10) }
             }
             is Talk.Heard.Change -> {
                 val was = last
@@ -243,11 +287,12 @@ class Chat(private val store: Store, private val now: () -> Long) {
             }
             is Talk.Heard.Day -> {
                 val told = heard.told
-                val saved = store.addDays(told.items)
+                val whos = if (told.ask == null && told.lost.isEmpty()) look(state, told.items.map { it.entry }) else emptyList()
+                val saved = store.addDays(passedOn(state, told.items.map { it.entry }, whos).mapIndexed { i, e -> app.hishab.core.Telling.Item(e, told.items[minOf(i, told.items.lastIndex)].daysAgo) })
                 told.counts.forEach { (account, minor) -> store.count(account, minor) }
                 val lost = told.lost.takeIf { it.isNotEmpty() }?.joinToString(" and ") { "“$it”" }?.let { "I didn't get $it. Say that part again." }
                 val counted = told.counts.takeIf { it.isNotEmpty() }?.joinToString(". ") { (account, minor) -> "${book.name(account)} is ${book.money.format(minor)} now" }
-                done(saved, lost ?: counted, told.ask?.about(told.items.map { it.entry }.zip(saved)))
+                done(saved, lost ?: counted ?: if (saved.size in 2..3 && saved[0].kind == Kind.BORROW) aside(saved) else null, told.ask?.about(told.items.map { it.entry }.zip(saved))).copy(whos = whos)
             }
             is Talk.Heard.Count -> {
                 heard.places.forEach { (account, minor) -> store.count(account, minor) }
@@ -289,6 +334,15 @@ class Chat(private val store: Store, private val now: () -> Long) {
     private suspend fun aside(saved: List<Entry>): String? {
         val now = store.state.first() ?: return null
         val monday = now.today.minusDays(now.today.dayOfWeek.value - 1L).atStartOfDay(now.zone).toInstant().toEpochMilli()
+        // From one to another: who is owed what now.
+        if (saved.size in 2..3 && saved[0].kind == Kind.BORROW && saved.drop(1).all { it.person != null && it.person.equals(saved[1].person, true) }) {
+            val (john, jack) = saved[0].person to saved[1].person; val f = now.book.money::format
+            val given = saved.find { it.kind == Kind.EXPENSE }
+            return if (given == null) "You owe $john ${f(saved[0].amount)} more and $jack ${f(saved[0].amount)} less. Your total stays the same."
+            else "You ${if (saved.size == 2) "didn't owe $jack anything" else "owed $jack only ${f(saved[1].amount)}"}, so ${f(given.amount)} counts as given. Your total goes down when you pay $john back."
+        }
+        // Borrowed for something: where it is counted, and when it is really gone.
+        Reply("", Reply.Tone.DONE, saved).borrowedFor()?.let { (loan, spent) -> return "Counts as ${now.book.now(spent.category)?.label ?: "spent"} now. Your total goes down when you pay ${loan.person} back." }
         // What it was for, and what it comes to with everything before.
         saved.singleOrNull()?.takeIf { it.kind == Kind.LEND && it.note.isNotBlank() && it.person != null }?.let { e ->
             val all = now.summary.owed.find { it.first.equals(e.person, true) }?.second ?: e.amount
@@ -365,6 +419,7 @@ class Chat(private val store: Store, private val now: () -> Long) {
     }
 
     private companion object {
+        val NOT_SPENT = Regex("(?:i )?(?:haven'?t|have not|didn'?t|did not|not) (?:spent|spend|used|use|paid|pay)(?: (?:it|that|anything))?(?: yet)?", RegexOption.IGNORE_CASE)
         const val REMEMBERED = 30L * 60 * 1000
     }
 }
@@ -393,3 +448,6 @@ fun Entry.title(book: app.hishab.core.Book): String {
 
 /** Where sentences are understood. Tests do it on the spot. */
 internal object Thinking { var on: CoroutineDispatcher = Dispatchers.Default }
+
+/** "Took 500 from John for car repair": the loan and what it went to. */
+internal fun Reply.borrowedFor(): Pair<Entry, Entry>? = entries.takeIf { it.size == 2 }?.let { (a, b) -> (a to b).takeIf { a.kind == Kind.BORROW && b.kind == Kind.EXPENSE && a.amount == b.amount && a.note.isNotBlank() && a.note == b.note } }

@@ -21,6 +21,8 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
     /** How it is locked, and what is left of the password if it has one of its own. */
     val lock: String? = values[LOCK]?.takeIf { it == Lock.PHONE || it == Lock.OWN && !values[LOCK_KEY].isNullOrEmpty() }
     val lockKey: String? = values[LOCK_KEY]?.ifEmpty { null }
+    /** How many numbers the PIN has. Null for a password with letters in it. */
+    val lockDigits: Int? = values[LOCK_DIGITS]?.toIntOrNull()
     /** Outside the app nothing says how much, when it is hidden or locked. */
     val quiet: Boolean get() = hidden || lock != null
     /** The day the week starts on: the usual one where the phone lives, until another is picked. And the day the report comes. */
@@ -38,6 +40,9 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
 
     /** The day someone said they would pay back, or the owner has to. */
     fun due(person: String): java.time.LocalDate? = values[dueKey(person)]?.toLongOrNull()?.let(java.time.LocalDate::ofEpochDay)
+
+    /** Who is always meant by a name that more than one person could have. */
+    fun always(name: String): String? = values[alwaysKey(name)]?.ifEmpty { null }
 
     /** The most someone wants to spend on one kind in a month, if they set that. */
     fun limit(kind: app.hishab.core.Category): Long? = values[limitKey(kind)]?.toLongOrNull()?.takeIf { it > 0 }
@@ -66,6 +71,7 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
         fun without(text: String?) = text.orEmpty().split("|").filter { it.isNotEmpty() }.map(app.hishab.core.Category::valueOf).toSet()
 
         fun dueKey(person: String) = "due." + person.trim().lowercase()
+        fun alwaysKey(name: String) = "always." + name.trim().lowercase()
         fun limitKey(kind: app.hishab.core.Category) = LIMIT + kind.name
         const val LIMIT = "limit."
         const val KEEP = "budget.keep"
@@ -78,6 +84,7 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
         const val SIZE = Store.PHONE_ONLY + "size"
         const val LOCK = Store.PHONE_ONLY + "lock"
         const val LOCK_KEY = Store.PHONE_ONLY + "lockKey"
+        const val LOCK_DIGITS = Store.PHONE_ONLY + "lockDigits"
         const val OFFERS = Store.PHONE_ONLY + "offers"
         const val SOUND = Store.PHONE_ONLY + "sound"
         const val PEOPLE = "people"

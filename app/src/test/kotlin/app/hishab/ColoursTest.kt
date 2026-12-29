@@ -1,5 +1,6 @@
 package app.hishab
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,7 +27,10 @@ class ColoursTest {
             if (c.calm.size < 3) wrong += "${t.label}: too few calm colours"
             need(t, "a card on the page", away(c.field, if (t.night) c.ground else c.soft), 0.065f); need(t, "a button on a card", away(c.soft, c.field), 0.065f)
             need(t, "a card on the coloured top", away(c.raised().ground, c.hero), 0.065f)
-            need(t, "the password box on the lock", away(if (t.night) c.soft else c.field, if (t.night) c.ground else c.soft), 0.065f)
+            // The keys of the lock, and what is written on them.
+            val (key, quiet, strong) = c.lockKeys(); val ink = if (c.hero.luminance() < 0.2f) c.hero else c.field
+            need(t, "a key of the lock", away(key, c.hero), 0.065f); need(t, "the Forgot key", away(quiet, c.hero), 0.03f); need(t, "the dark key", away(strong, c.hero), 0.15f)
+            for ((what, a, on) in listOf(Triple("a number", c.onHero, key), Triple("Forgot", c.onHero, quiet), Triple("PIN", ink, strong))) { val (x, y) = listOf(a.luminance(), on.luminance()).sortedDescending(); if ((x + 0.05f) / (y + 0.05f) < 4.5f) wrong += "${t.label}: $what on its key of the lock" }
             need(t, "the area of the month", away(c.heroArea, c.hero), 0.085f); need(t, "the bars on the area", away(c.heroBar, c.heroArea), 0.12f)
             need(t, "the bars to come", away(c.heroSoon, c.hero), 0.12f); need(t, "the strip", away(c.heroDeep, c.hero), 0.07f)
         }

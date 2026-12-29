@@ -76,7 +76,7 @@ private fun DrawScope.lying(at: Offset, size: Size, color: Color, dark: Color) {
  * picking another one tosses it again, and it lands with the new sign up. Touching it does the same.
  */
 @Composable
-internal fun CapToss(money: Money, modifier: Modifier = Modifier, size: Dp = 128.dp, /** A picture on the cap instead of the money. */ icon: Int? = null) {
+internal fun CapToss(money: Money, modifier: Modifier = Modifier, size: Dp = 128.dp) {
     val feel = LocalFeel.current
     val c = colors; val shades = LocalBase.current.shades
     var face by remember { mutableStateOf(money) }
@@ -138,11 +138,22 @@ internal fun CapToss(money: Money, modifier: Modifier = Modifier, size: Dp = 128
                 else {
                     drawPath(crimped(middle, r * 0.965f), c.touch)
                     drawCircle(dark, r * 0.79f, middle, style = Stroke(r * 0.03f))
-                    if (icon == null && face.code == Currencies.CAPS) drawPath(star(middle, r * 0.46f), c.onTouch)
+                    if (face.code == Currencies.CAPS) drawPath(star(middle, r * 0.46f), c.onTouch)
                 }
             }
-            if (!away && icon != null) Picture(icon, c.onTouch, size = size * 0.42f)
-            else if (!away && face.code != Currencies.CAPS) Text(face.symbol, color = c.onTouch, style = Type.total.copy(fontSize = when (face.symbol.length) { 1 -> 58; 2 -> 44; 3 -> 34; else -> 25 }.sp, letterSpacing = (-0.5).sp), maxLines = 1, softWrap = false)
+            if (!away && face.code != Currencies.CAPS) Text(face.symbol, color = c.onTouch, style = Type.total.copy(fontSize = when (face.symbol.length) { 1 -> 58; 2 -> 44; 3 -> 34; else -> 25 }.sp, letterSpacing = (-0.5).sp), maxLines = 1, softWrap = false)
         }
+    }
+}
+
+
+/** A really small cap, for next to the name. It turns once when [turn] says so. */
+@Composable
+internal fun SmallCap(size: Dp, turn: Boolean, onTurned: () -> Unit) {
+    val c = colors; val turned = remember { Animatable(0f) }
+    LaunchedEffect(turn) { if (turn) { turned.animateTo(360f, tween(320, easing = LinearOutSlowInEasing)); onTurned() } else turned.snapTo(0f) }
+    Canvas(Modifier.size(size).graphicsLayer { rotationY = turned.value; cameraDistance = 14f * density }.clearAndSetSemantics {}) {
+        val r = this.size.minDimension / 2; val middle = Offset(r, r)
+        drawPath(crimped(middle, r), c.touch); drawPath(star(middle, r * 0.5f), c.onTouch)
     }
 }

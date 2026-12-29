@@ -63,6 +63,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.hishab.core.Namesakes
 import app.hishab.core.Category
 import app.hishab.core.Entry
 import app.hishab.core.Habits
@@ -378,7 +379,7 @@ private fun Answer(state: HomeState, reply: Reply, actions: Actions, onFix: (Ent
                 }
                 val many = reply.entries.size > 2
                 // It is safe already. This is only for when something was understood wrongly.
-                if (!many && reply.ask == null) Text("Not right? Touch what should change.", Modifier.padding(start = Side, bottom = 6.dp), colors.dim, style = Type.small)
+                if (!many && reply.ask == null && reply.who?.settled != false) Text("Not right? Touch what should change.", Modifier.padding(start = Side, bottom = 6.dp), colors.dim, style = Type.small)
                 reply.entries.forEach { e ->
                     // The list itself is the truth: it may have been changed on another screen.
                     val now = state.entries.find { it.id == e.id } ?: e
@@ -406,6 +407,7 @@ private fun Answer(state: HomeState, reply: Reply, actions: Actions, onFix: (Ent
                                 if (now.kind == Kind.EXPENSE) Chip(now.category?.label ?: "What kind?", now.category.icon, more = true) { picking = now.id to Picking.KIND }
                                 if (day != state.today) Chip(state.sayDay(day), R.drawable.ic_day, more = true) { picking = now.id to Picking.DAY }
                                 if (now.kind == Kind.EXPENSE && now.paidBack == 0L && reply.entries.size == 1) Chip("I get it back", R.drawable.ic_restore) { picking = now.id to Picking.BACK }
+                                if (reply.borrowedFor()?.second?.id == now.id) Chip("Not spent yet", R.drawable.ic_restore) { actions.say("not spent yet") }
                             }
                         }
                     }
@@ -432,6 +434,56 @@ private fun Answer(state: HomeState, reply: Reply, actions: Actions, onFix: (Ent
             }
         }
         reply.ask?.let { Question(it, actions, saved = reply.entries.isNotEmpty()) }
+        reply.who?.let { SameOne(state, it, reply.entries, actions) }
+    }
+}
+
+/** Whether it is the same John. Once that is settled only a few quiet words are left, for when it is another one after all. */
+@Composable
+private fun SameOne(state: HomeState, who: Namesakes.Same, about: List<Entry>, actions: Actions) {
+    val money = state.book.money
+    fun between(name: String): String {
+        // As it was before this: whose this is, is just what is being asked.
+        val now = about.filter { it.person.equals(name, true) }.sumOf { when (it.kind) { Kind.LEND, Kind.PAY_BACK -> it.amount; Kind.BORROW, Kind.REPAY -> -it.amount; else -> 0L } }
+        val net = (state.summary.owed.find { it.first.equals(name, true) }?.second ?: 0) - (state.summary.owes.find { it.first.equals(name, true) }?.second ?: 0) - now
+        return if (state.settings.hidden || net == 0L) "" else if (net > 0) "owes you ${money.format(net)}" else "you owe ${money.format(-net)}"
+    }
+    if (!who.settled) Asking(who) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (who.all.size == 1) Initial(who.all[0], size = 36.dp)
+            Column(Modifier.weight(1f).padding(start = if (who.all.size == 1) 11.dp else 0.dp)) {
+                Text(if (who.all.size == 1) "The same ${who.all[0]} as before?" else "Which ${who.said} is it?", color = colors.onTouch, style = Type.strong)
+                state.entries.filter { it.person.equals(who.now, true) }.drop(1).firstOrNull()?.takeIf { who.all.size == 1 }?.let { e -> Text("Last time: ${e.title(state.book).replaceFirstChar(Char::lowercase)}, ${state.sayDay(state.day(e)).replaceFirstChar(Char::lowercase)}", color = colors.onTouch, style = Type.small) }
+            }
+        }
+        Chips(Modifier.padding(top = 11.dp)) {
+            if (who.all.size == 1) {
+                Chip("Always this ${who.said}", ground = colors.field) { actions.say("always ${who.all[0]}") }
+                Chip("Yes, this time", ground = colors.field) { actions.say(who.all[0]) }
+            } else who.all.take(6).forEach { name ->
+                Row(Modifier.tap { actions.say(name) }.heightIn(min = 46.dp).background(colors.field, ControlShape).padding(start = 7.dp, end = 13.dp, top = 5.dp, bottom = 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Initial(name, size = 32.dp)
+                    Column { Text(name, style = Type.small.copy(fontWeight = Type.strong.fontWeight), maxLines = 1); between(name).takeIf { it.isNotEmpty() }?.let { Text(it, color = colors.dim, style = Type.small, maxLines = 1) } }
+                }
+            }
+            Chip("Another ${who.said}", R.drawable.ic_person_add, ground = colors.field) { actions.say("another ${who.said}") }
+        }
+    } else if (who.new) {
+        var name by remember(who.now) { mutableStateOf("") }
+        Column(Modifier.padding(start = Side, end = Side, top = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Initial(who.now, size = 36.dp)
+                Text("This is a new ${who.said}, called ${who.now} for now. Is there a better name?", Modifier.padding(start = 11.dp), style = Type.small)
+            }
+            Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                val save = { if (name.isNotBlank()) actions.say("rename ${who.now} to ${name.trim()}") }
+                NameField(name, "${who.said} from work", Modifier.weight(1f), onDone = save) { name = it }
+                Small("Save", name.isNotBlank(), Modifier.semantics { contentDescription = "Save the name" }, onClick = save)
+            }
+        }
+    } else Row(Modifier.padding(start = 8.dp)) {
+        if (!who.always && who.all.size > 1) TextLink("Always ${who.now}") { actions.say("always ${who.now}") }
+        TextLink("Another ${who.said}", color = colors.dim) { actions.say("another ${who.said}") }
     }
 }
 
@@ -444,10 +496,7 @@ internal fun Entry.on(day: LocalDate, state: HomeState): Entry =
 
 @Composable
 private fun Question(ask: Talk.Waiting, actions: Actions, quiet: Boolean = false, saved: Boolean = true) {
-    // It rises out of the text box, because that is where the answer goes.
-    val up = remember(ask.question) { Animatable(0f) }
-    LaunchedEffect(ask.question) { up.animateTo(1f, tween(240, easing = Settle)) }
-    Column(Modifier.graphicsLayer { translationY = (1 - up.value) * 28.dp.toPx(); alpha = up.value }.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().background(colors.touch, ControlShape).padding(14.dp, 12.dp)) {
+    Asking(ask.question) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(ask.question, Modifier.weight(1f), colors.onTouch, style = Type.strong)
             // Without a receipt above it there is no other way out.
@@ -456,4 +505,12 @@ private fun Question(ask: Talk.Waiting, actions: Actions, quiet: Boolean = false
         if (!saved && !quiet) Text("Nothing is written down yet", Modifier.padding(top = 2.dp), colors.onTouch, style = Type.small)
         if (!quiet && ask.options.isNotEmpty()) Chips(Modifier.padding(top = 11.dp)) { ask.options.forEach { o -> Chip(o.label, ground = colors.field) { actions.say(o.say) } } }
     }
+}
+
+/** A question that waits. It rises out of the text box, because that is where the answer goes. */
+@Composable
+private fun Asking(what: Any, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val up = remember(what) { Animatable(0f) }
+    LaunchedEffect(what) { up.animateTo(1f, tween(240, easing = Settle)) }
+    Column(Modifier.graphicsLayer { translationY = (1 - up.value) * 28.dp.toPx(); alpha = up.value }.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().background(colors.touch, ControlShape).padding(14.dp, 12.dp), content = content)
 }

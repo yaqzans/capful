@@ -65,13 +65,14 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
             line(R.drawable.ic_cash, "Move money", "On Money, hold a block and drag it onto another one.")
             line(R.drawable.ic_lock, "Held for others", "Money that isn't yours. It can move to another one, or to a place of your own.")
             line(R.drawable.ic_pencil, "The amount is wrong", "Touch the block, then “Fix the amount”.")
-            line(R.drawable.ic_people, "Lend, borrow, settle", "On Money, under “Between you and people”.", last = true)
+            line(R.drawable.ic_people, "Lend, borrow, settle", "On Money, under “Between you and people”.")
+            line(R.drawable.ic_person_add, "Two with one name", "Say “took 20 from another John”, or press “Another John” after saving.", last = true)
         }
         Section("Making it yours") {
             line(R.drawable.ic_own_tag, "Sections", "Settings, Sections: add your own, rename them, throw them out.")
             line(R.drawable.ic_list, "The first page", "Settings, Home screen: what is on it, and in which order.")
             line(R.drawable.ic_eye_off, "Hide the sums", "The eye at the top of the first page.")
-            line(R.drawable.ic_lock, "Lock it", "Settings, Lock Capful: your fingerprint, the PIN of the phone, or a password of its own.")
+            line(R.drawable.ic_lock, "Lock it", "Settings, Lock Capful: your fingerprint, the PIN of the phone, or a PIN or password of its own.")
             line(R.drawable.ic_cloud, "Keep it safe", "Settings, Backup: sign in once and it looks after itself.", last = true)
         }
     }

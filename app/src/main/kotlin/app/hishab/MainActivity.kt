@@ -88,6 +88,9 @@ data class HomeState(
     val spotted: Bill? = null,
     val now: Long = 0,
 ) {
+    /** Everybody there ever was something with, whoever it was last with first. [people] is only a few of them, to offer. */
+    val everybody: List<String> by lazy { (entries.sortedByDescending { it.at }.mapNotNull { it.person } + (summary.owed + summary.owes).map { it.first } + settings.added).filter { it != Parser.FRIENDS }.distinctBy { it.lowercase() } }
+
     val parser by lazy {
         Parser(
             book, entries.filter { it.kind != Kind.HELD_OUT }.mapNotNull { it.person }.filter { it != Parser.FRIENDS }.plus(settings.added).distinctBy { it.lowercase() }, learned, Ledger.giftsTo(entries),
@@ -222,7 +225,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app), Actions {
     private fun putAwayLater() {
         putAway?.cancel()
         val shown = store.chat.reply.value ?: return
-        if (shown.ask != null) return
+        if (shown.ask != null || shown.who?.settled == false || shown.who?.new == true) return
         putAway = viewModelScope.launch {
             delay(if (shown.byHand) 7_000 else if (shown.tone == Reply.Tone.DONE) 20_000 else 12_000)
             if (store.chat.reply.value == shown) store.chat.close()
@@ -264,6 +267,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app), Actions {
     override fun forget(word: String) = change { store.unlearn(word) }
     override fun moveInto(kind: app.hishab.core.Category, entries: List<Entry>) = change { store.moveInto(kind, entries) }
     override fun openSection(label: String, sign: String, entries: List<Entry>) = change { store.addSection(label, sign)?.let { store.moveInto(it, entries) } }
+    override fun renamePerson(old: String, new: String) = change { store.renamePerson(old, new) }
     override fun giveUp(person: String) = change { store.giveUp(person) }
     override fun rename(account: Account, name: String) = change { store.rename(account, name) }
     override fun retype(account: Account, type: app.hishab.core.AccountType) = change { store.retype(account, type) }

@@ -83,7 +83,9 @@ private fun last(state: HomeState, who: String): String = state.entries.firstOrN
 
 /** What is between you and one person, and everything that got it there. */
 @Composable
-internal fun PersonScreen(state: HomeState, who: String, actions: Actions, open: (Over) -> Unit, onClose: () -> Unit) {
+internal fun PersonScreen(state: HomeState, person: String, actions: Actions, open: (Over) -> Unit, onClose: () -> Unit) {
+    var who by rememberSaveable(person) { mutableStateOf(person) }
+    var naming by rememberSaveable { mutableStateOf<String?>(null) }
     val money = state.book.money
     val theirs = state.summary.owed.find { it.first.equals(who, ignoreCase = true) }?.second ?: 0
     val mine = state.summary.owes.find { it.first.equals(who, ignoreCase = true) }?.second ?: 0
@@ -92,10 +94,18 @@ internal fun PersonScreen(state: HomeState, who: String, actions: Actions, open:
     var sure by remember { mutableStateOf(false) }
     val due = state.settings.due(who)
     val context = LocalContext.current
-    Page(null, onClose = onClose) {
+    Page(null, onClose = onClose, corner = { IconButton(R.drawable.ic_pencil, "Change the name", color = colors.onHero) { naming = if (naming == null) who else null } }) {
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Column(Modifier.padding(horizontal = Side)) {
+                    naming?.let { new ->
+                        val taken = !new.trim().equals(who, true) && state.everybody.any { it.equals(new.trim(), true) }
+                        Row(Modifier.padding(bottom = if (taken) 4.dp else 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                            NameField(new, "Their name", Modifier.weight(1f)) { naming = it }
+                            Small("Save", new.isNotBlank() && !taken) { if (new.isNotBlank() && !taken) { actions.renamePerson(who, new.trim()); who = new.trim(); naming = null } }
+                        }
+                        if (taken) Text("You already have somebody called that.", Modifier.padding(bottom = 12.dp), colors.dim, style = Type.small)
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Initial(who, size = 52.dp)
                         Column(Modifier.padding(start = 14.dp)) {

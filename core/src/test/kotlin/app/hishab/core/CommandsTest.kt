@@ -19,6 +19,7 @@ class CommandsTest {
         Command.Open(Command.Page.BUDGET) to "budget|show my budget|open the budjet|go to budget page|where is my budget", Command.Open(Command.Page.BILLS) to "bills|show my bills|open subscriptions|see monthly bills|where are my subscriptions",
         Command.Open(Command.Page.SECTIONS) to "sections|show categories|edit sections|manage my categories", Command.Open(Command.Page.HISTORY) to "history|show history|show me everything|open transactions|see all my expenses",
         Command.Open(Command.Page.GUIDE) to "help|how does this work|what can i do here|what can i say|show me how it works", Command.Open(Command.Page.TOUR) to "tour|show the tour|open tutorial", Command.Open(Command.Page.WEEK) to "weekly report|show my weekly report|open report",
+        Command.RenamePerson("Sam", "Samir") to "rename sam to Samir|change the name of sam to Samir",
         Command.Open(Command.Page.INSIGHTS) to "insights|show charts|open stats|show the wheel", Command.Open(Command.Page.MOVE) to "move money|open move money", Command.Open(Command.Page.PERSON, "Sam") to "show sam|open sam's|go to sam", Command.Open(Command.Page.PLACE, "Bank") to "open bank|show my bank",
         Command.Open(Command.Page.GOAL, "Laptop") to "show laptop|open my laptop", Command.Open(Command.Page.SECTION, "Skincare") to "show skincare|open skincare",
         Command.Open(Command.Page.LOCK) to "lock the app|set a password|add a pin|lock capful with my fingerprint|turn on fingerprint lock|change my password|protect my money",

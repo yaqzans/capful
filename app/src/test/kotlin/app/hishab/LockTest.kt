@@ -29,24 +29,64 @@ class LockTest : Screens() {
         assertFalse("the password itself is nowhere in it", "1234" in kept || "caps" in kept); assertTrue("never twice the same", kept != Lock.ground("caps 1234")); assertFalse(Lock.fits("x", "nonsense"))
     }
 
-    @Test fun aPasswordOfItsOwn() {
-        usualLife(); show(); say("set a password"); need("Lock Capful"); picture("lock-page"); tap("A password of its own"); picture("lock-new")
-        fill("caps"); fill("cap5", 1); need("They aren't the same yet"); fill("caps", 1); tap("Use this password"); settle()
-        assertEquals(Lock.OWN, state().settings.lock); picture("lock-on"); assertFalse("not in a backup", "caps" in kotlinx.coroutines.runBlocking { store.export()!! } && Settings.LOCK_KEY in kotlinx.coroutines.runBlocking { store.export()!! })
+    private fun isShut() = compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Capful is locked")).fetchSemanticsNodes().isNotEmpty()
+    private fun opens() { val end = System.currentTimeMillis() + 8_000; while (!there("You have") && System.currentTimeMillis() < end) settle(); need("You have"); assertTrue(Lock.open) }
+    private fun keys(pin: String) { if (!there("5")) tap("PIN"); pin.forEach { tap(it.toString()) }; settle() }
+
+    @Test fun aPinOfItsOwn() {
+        usualLife(); show(); say("set a password"); need("Lock Capful"); picture("lock-page"); tap("A PIN or password of its own"); picture("lock-new")
+        fill("12a34"); fill("1235", 1); need("They aren't the same yet"); fill("1234", 1); tap("Use this PIN"); settle()
+        assertEquals(Lock.OWN, state().settings.lock); assertEquals(4, state().settings.lockDigits); picture("lock-on")
+        val copy = kotlinx.coroutines.runBlocking { store.export()!! }; assertFalse("not in a backup", Settings.LOCK_KEY in copy || Settings.LOCK_DIGITS in copy)
     }
 
-    private fun locked(theme: Theme = Theme.SADDLE) {
-        usualLife(mapOf(Settings.LOCK to Lock.OWN, Settings.LOCK_KEY to Lock.ground("caps"))); model.refresh()
+    @Test fun lettersToo() {
+        usualLife(); show(); say("lock the app"); tap("A PIN or password of its own"); tap("Use letters too"); fill("caps"); fill("caps", 1); tap("Use this password"); settle()
+        assertEquals(Lock.OWN, state().settings.lock); assertNull(state().settings.lockDigits)
+    }
+
+    private fun locked(theme: Theme = Theme.SADDLE, key: String = "2580") {
+        usualLife(mapOf(Settings.LOCK to Lock.OWN, Settings.LOCK_KEY to Lock.ground(key)) + if (key.all(Char::isDigit)) mapOf(Settings.LOCK_DIGITS to "${key.length}") else emptyMap()); model.refresh()
         compose.setContent { HishabTheme(theme) { val s by model.screen.collectAsState(); (s as? Screen.Ready)?.let { r -> Locked(r.state.settings, {}) { AppScreen(r.state, null, model, null) } } } }
-        val end = System.currentTimeMillis() + 20_000; while (model.screen.value == Screen.Loading && System.currentTimeMillis() < end) settle(); settle()
+        val end = System.currentTimeMillis() + 20_000; while (model.screen.value == Screen.Loading && System.currentTimeMillis() < end) settle(); settle(); assertTrue(isShut())
     }
 
     @Test fun nobodyGetsIn() {
-        locked(); need("Capful is locked"); picture("locked"); assertFalse(there("You have")); assertFalse(there("caps this month"))
-        repeat(5) { fill("wrong$it"); tap("Open") }; need("Too many tries"); picture("locked-wait"); fill("caps"); tap("Open"); assertFalse("also not with the right one before the wait is over", there("You have"))
+        locked(); keys("25"); picture("locked"); assertFalse(there("You have")); assertFalse(there("caps this month")); press("Erase"); press("Erase")
+        repeat(4) { keys("1111"); need("That's not it") }; keys("1111"); need("Too many tries"); picture("locked-wait"); keys("2580"); assertTrue("also not with the right one before the wait is over", isShut()); assertFalse(there("You have"))
     }
 
-    @Test fun theOwnerDoes() { locked(Theme.HEARTH_NIGHT); picture("locked-night"); fill("caps"); tap("Open"); need("You have"); assertTrue(Lock.open) }
+    @Test fun theOwnerDoes() { locked(Theme.HEARTH_NIGHT); picture("locked-night"); keys("2580"); opens() }
+
+    @Test fun withLetters() { locked(key = "caps 12"); if (!there("Password")) tap("Abc"); picture("locked-letters"); fill("caps 13"); tap("Unlock"); need("That's not it"); fill("caps 12"); tap("Unlock"); opens() }
+
+    @Suppress("DEPRECATION")
+    private fun fingers(): org.robolectric.shadows.ShadowFingerprintManager {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT, true)
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(true)
+        return org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowFingerprintManager>(app.getSystemService("fingerprint")).apply { setIsHardwareDetected(true); setDefaultFingerprints(1) }
+    }
+
+    /** Listens by itself, says so when it is somebody else's, and opens for the right one. The numbers stay one touch away. */
+    @Test fun theFinger() {
+        val reader = fingers(); locked(); assertFalse("no numbers before they are asked for", there("5")); picture("lock-finger")
+        reader.authenticationFails(); settle(); need("Not recognised"); picture("lock-finger-wrong"); assertFalse(there("You have"))
+        tap("PIN"); need("5"); need("Forgot"); picture("lock-finger-pin"); tap("PIN"); assertFalse(there("5"))
+        reader.authenticationSucceeds(); opens()
+    }
+
+    private fun finger(theme: Theme, name: String = theme.name.lowercase(), sizing: Sizing = Sizing.NORMAL) {
+        fingers(); compose.setContent { HishabTheme(theme, sizing = sizing) { LockScreen(Settings(mapOf(Settings.LOCK to Lock.OWN, Settings.LOCK_KEY to "a:b", Settings.LOCK_DIGITS to "4")), {}, {}) } }; settle(); need("Unlock"); picture("lock-in-$name"); tap("PIN"); keys("25"); need("Forgot"); need("9"); picture("lock-pin-$name")
+    }
+    @Test fun fingerHearth() = finger(Theme.HEARTH)
+    @Test fun fingerDusk() = finger(Theme.DUSK)
+    @Test fun fingerBone() = finger(Theme.BONE)
+    @Test fun fingerSaddleNight() = finger(Theme.SADDLE_NIGHT)
+    @Test fun fingerHearthNight() = finger(Theme.HEARTH_NIGHT)
+    @Test fun fingerOxblood() = finger(Theme.OXBLOOD)
+    @Test fun fingerNightMarket() = finger(Theme.NIGHT_MARKET)
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.3f) fun fingerSmall() = finger(Theme.SADDLE, "small", Sizing.LARGE)
 
     /** With the lock on nothing outside the app says how much. */
     @Test fun nothingShowsOutside() {

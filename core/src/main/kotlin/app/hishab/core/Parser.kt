@@ -166,12 +166,19 @@ class Parser(
     private fun parsed(said: String, today: LocalDate): ParseResult = when (val r = parsedOnly(said, today)) {
         // "Lent Nina 500 for meds" and "Sam owes me 20 for the pizza": what it was for is worth keeping.
         is ParseResult.Ok -> r.entries.singleOrNull()?.takeIf { it.note.isBlank() && (it.kind == Kind.LEND || it.kind == Kind.BORROW || it.kind == Kind.OLD_DEBT) }
-            ?.let { e -> Repaid.reason(said)?.takeIf { w -> everyone().none { it.equals(w, true) } && !w.equals(e.person, true) }?.let { r.copy(entries = listOf(e.copy(note = it.lowercase()))) } } ?: r
+            ?.let { e -> (Repaid.reason(said) ?: Repaid.reason(Repaid.tidy(said, everyone(), ::isPlace)))?.takeIf { w -> everyone().none { it.equals(w, true) } && !w.equals(e.person, true) }?.lowercase()?.let { why -> r.copy(entries = listOf(e.copy(note = why)) + if (THEIRS.containsMatchIn(said)) emptyList() else borrowedFor(e, why)) } } ?: r
         else -> r
     }
 
+    /**
+     * "Took 500 from John for car repair": the car had it, and John is still owed. So it counts as spent on the car now, the total stays
+     * what it was, and goes down on the day John is paid back. When it isn't clear what it is for, it is only borrowed.
+     */
+    private fun borrowedFor(e: Entry, why: String): List<Entry> =
+        if (e.kind != Kind.BORROW || Regex("emergenc|business|invest|saving").containsMatchIn(why)) emptyList() else guess(why)?.takeIf { it != Category.OTHER }?.let { listOf(Entry(Kind.EXPENSE, e.amount, e.account, category = it, note = why, picked = e.picked)) }.orEmpty()
+
     private fun parsedOnly(said: String, today: LocalDate): ParseResult {
-        val text = Typos.fix(Repaid.tidy(said, everyone()), ::knows)
+        val text = Typos.fix(Repaid.tidy(said, everyone(), ::isPlace), ::knows)
         // "Lunch 9 with bKash", and there is no bKash yet: that is a place, not part of the lunch.
         val missing = NEW_PLACE.find(text)?.takeIf { onlyPlace(it.groupValues[1]) == null }
         if (missing != null) (parse(text.removeRange(missing.range).trim(), today) as? ParseResult.Ok)?.let { return it.copy(missing = PLACE_NAMES.getValue(missing.groupValues[1].lowercase().replace("-", ""))) }
@@ -1754,6 +1761,11 @@ class Parser(
     /** All the people that are known. */
     internal fun everyone(): List<String> = people.values.filter { it != FRIENDS }
 
+    internal fun isPlace(w: String): Boolean = onlyPlace(w) != null
+
+    /** Somebody, and not a shop, a bill or a place of the owner's. */
+    internal fun isName(w: String): Boolean = everyone().any { it.equals(w, true) } || Repaid.role(w) || onlyPlace(w) == null && (w.lowercase() in FIRST_NAMES || (w.first().isUpperCase() || w.lowercase() in ALSO_NAMES && !w.equals("bill", true)) && guess(w) == null)
+
     fun names(): List<String> = people.values.filter { it != FRIENDS }.take(5)
 
     /**
@@ -1813,6 +1825,8 @@ class Parser(
     private fun named(who: String) = known.count { it.equals(who, true) }
 
     companion object {
+        /** What was borrowed for somebody else's things is not known to be spent. */
+        private val THEIRS = Regex(" for (?:his|her|their) ", RegexOption.IGNORE_CASE)
         private val MOVED = "move moved moving transfer transferred transferring shift shifted send sent put took take pull pulled".split(" ").toSet()
         private val CHEAP = "CAPS USD CAD AUD NZD EUR GBP CHF SGD BND MYR AED SAR QAR PLN BRL CNY PEN BYN BGN RON GEL AZN BAM FJD BBD BSD BZD".split(" ").toSet()
 

@@ -29,5 +29,5 @@ class BigTest {
     @org.junit.Test fun sections() = check("big-sections.txt", true, SECTIONS)
     @org.junit.Test fun loans() = check("big-loans.txt", false, LOANS)
     private fun check(file: String, sec: Boolean, least: Int) { val (right, all, wrong) = BigTry.judge(read(file), sec); println("EXAM $right of $all, wanted $least"); org.junit.Assert.assertTrue("$right of $all right\n" + wrong.joinToString("\n"), right >= least) }
-    private companion object { const val SECTIONS = 209; const val LOANS = 158 }
+    private companion object { const val SECTIONS = 209; const val LOANS = 164 }
 }

@@ -88,6 +88,7 @@ internal suspend fun Store.does(c: Command, state: HomeState): Did {
         }
         is Command.RemoveGoal -> { val g = state.goals.first { it.name == c.name }; setGoal(null, c.name); Did("Not saving for ${c.name} any more. The money stays in your savings.", back = { set(Settings.GOALS, Goal.write(fresh().goals + g)) }) }
         is Command.RemoveTrial -> put("${c.name} is off the list", Settings.TRIALS to Trial.write(state.trials.filter { it.name != c.name }))
+        is Command.RenamePerson -> if (renamePerson(c.person, c.name)) Did("${c.person} is called ${c.name} now", back = { renamePerson(c.name, c.person) }) else Did("You already have somebody called ${c.name}")
         is Command.Due -> put("I'll remind you about ${c.person} on ${state.sayDay(c.day).let { if (it == "Today" || it == "Tomorrow") it.lowercase() else it }}", Settings.dueKey(c.person) to c.day.toEpochDay().toString())
         is Command.Forgive -> {
             val sum = state.summary.owed.find { it.first.equals(c.person, true) }?.second ?: return Did("${c.person} doesn't owe you anything")

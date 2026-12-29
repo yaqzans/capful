@@ -228,7 +228,8 @@ class ParserTest {
             assertEquals(text, Entry(Kind.BORROW, 5_000, cash, person = "Maya"), all(text, knowing()).single())
         // Owing something already changes no account. It counts when it is paid back.
         assertEquals(Entry(Kind.OLD_DEBT, 5_000, cash, person = "Maya"), all("i owe maya 50", knowing()).single())
-        assertEquals("Rafi", one("borrowed 50 from rafi for rent").person)
+        // What it went to counts now, and it is still owed.
+        all("borrowed 50 from rafi for rent").let { (loan, rent) -> assertEquals("Rafi", loan.person); assertEquals(Kind.EXPENSE to 5_000L, rent.kind to rent.amount); assertEquals("rent", rent.note) }
         for (text in listOf("paid maya back 20", "paid back maya 20", "gave maya 20", "returned maya 20"))
             assertEquals(text, Entry(Kind.PAY_BACK, 2_000, cash, person = "Maya"), all(text, knowing()).single())
         assertEquals(Kind.REPAY, all("sam paid back 20", knowing()).single().kind)

@@ -22,7 +22,7 @@ android {
         targetSdk = 36
         // Goes up with every saved change. Some phones keep the old icon for as long as this number stays the same.
         versionCode = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim().toInt() + 100
-        versionName = "2.0"
+        versionName = "2.1"
     }
     if (signing.isNotEmpty()) {
         signingConfigs.create("own") {
@@ -36,7 +36,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             resValue("string", "package_name", "app.hishab")
             manifestPlaceholders["label"] = "Capful"
         }
@@ -80,6 +80,9 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 dependencies {
     implementation(project(":core"))
+    // Only for the compiler: the phone has the real one.
+    compileOnly(project(":old"))
+    testCompileOnly(project(":old"))
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui-tooling-preview")

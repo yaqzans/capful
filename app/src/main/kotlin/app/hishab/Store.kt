@@ -370,6 +370,22 @@ class Store(private val database: HishabDatabase, private val now: () -> Long = 
     /** "Not today" and "that's not a bill" are remembered, but not for ever. */
     suspend fun turnDown(what: String) = set(NO, (setting(NO).orEmpty().split("|") + what).filter { it.isNotEmpty() }.distinct().takeLast(150).joinToString("|"))
 
+    /** These are about somebody else after all. What Undo takes back stays what it was. */
+    suspend fun about(entries: List<Entry>, was: String, who: String): List<Entry> = entries.map { if (it.person.equals(was, true)) it.copy(person = who) else it }.also { all -> dao.put(all.map { it.toRow() }) }
+
+    /** Another name for somebody, everywhere. False when there is somebody with that name. */
+    suspend fun renamePerson(old: String, new: String): Boolean = database.withTransaction {
+        val now = state.first() ?: return@withTransaction false; val name = new.trim().take(24)
+        if (name.isEmpty() || !name.equals(old, true) && now.everybody.any { it.equals(name, true) }) return@withTransaction false
+        dao.put(dao.entries().first().filter { it.person.equals(old, true) }.map { it.copy(person = name) })
+        dao.settings().first().forEach { s ->
+            if (s.name == Settings.dueKey(old)) { unset(s.name); set(Settings.dueKey(name), s.value) }
+            if (s.name.startsWith("always.") && s.value.equals(old, true)) set(s.name, name)
+            if (s.name == Settings.PEOPLE) set(s.name, s.value.lines().joinToString("\n") { if (it.equals(old, true)) name else it })
+        }
+        true
+    }
+
     suspend fun giveUp(person: String) {
         Ledger.giveUp(state.first()?.entries.orEmpty(), person)?.let { add(listOf(it)) }
     }

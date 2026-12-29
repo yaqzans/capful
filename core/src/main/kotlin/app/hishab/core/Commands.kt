@@ -24,6 +24,7 @@ sealed interface Command {
     data class Limit(val kind: Category, val amount: Long?) : Command
     data object StopBudget : Command
     data class Income(val amount: Long) : Command
+    data class RenamePerson(val person: String, val name: String) : Command
     data class RenameSection(val kind: Category, val name: String) : Command
     data class RemoveSection(val kind: Category) : Command
     data class RemoveGoal(val name: String) : Command
@@ -88,7 +89,9 @@ class Commands(private val book: Book, private val bills: List<Bill>, private va
         // ---- places and money of others
         on("(?:$ADD|i have|i also have|i use) (?:another |new |a |an |my )*(?:place|account|wallet|bank|card|credit card|savings|savings account|bank account|mobile wallet)(?: called| named|:) (.+?)(?: (?:with|has|having|and it has) $N(?: in it)?)?") { g -> if (place(g[1]) != null) null else Command.AddPlace(title(g[1]), type(g[0].substringBefore(" called").substringBefore(" named") + " " + g[1]), if (g[2].isEmpty()) 0 else sum(g[2]) ?: 0) }
         on("$ADD (.+?) (?:as|to) (?:a |an |my )?(?:places?|accounts?|wallet|bank|bank account|savings|credit card|card|wallets)(?: (?:with|has) $N)?") { g -> if (place(g[1]) != null || g[1].any(Char::isDigit)) null else Command.AddPlace(title(g[1]), type("${g[0].substringAfterLast(" as ").substringAfterLast(" to ")} ${g[1]}"), if (g[2].isEmpty()) 0 else sum(g[2]) ?: 0) }
-        on("(?:rename|call|change)(?: the name of)? (.+?)(?: section| category| account| wallet)? (?:to|as|into) (.+)|call (.+?) (\\p{L}+)") { g -> val old = g[1] + g[3]; val new = title(g[2] + g[4]); if (new.any(Char::isDigit)) null else place(old)?.let { Command.RenamePlace(it, new) } ?: book.kindNamed(clean(old))?.let { Command.RenameSection(it, new) } }
+        on("(?:rename|call|change)(?: the name of)? (.+?)(?: section| category| account| wallet)? (?:to|as|into) (.+)|call (.+?) (\\p{L}+)") { g -> val old = g[1] + g[3]; val new = title(g[2] + g[4]); if (new.any(Char::isDigit)) null else place(old)?.let { Command.RenamePlace(it, new) } ?: book.kindNamed(clean(old))?.let { Command.RenameSection(it, new) }
+            // "Call Sam to come over" is no name for Sam.
+            ?: if (g[3].isEmpty() && Regex("rename|change the name", I).containsMatchIn(g[0])) people.find { it.equals(clean(old), true) }?.let { Command.RenamePerson(it, g[2].trim().replaceFirstChar(Char::uppercase)) } else null }
         on("(?:$ADD|i'm holding|im holding|i am holding|holding) (?:a |some )?(?:pot|money for others|held money|fund|kitty|collection)(?: called| named| for) (.+?)(?: (?:with|has|of) $N)?") { g -> Command.AddPot(title(g[1]), if (g[2].isEmpty()) 0 else sum(g[2]) ?: 0) }
         on("(?:$DROP|close)(?: the| my)? (.+?)(?: section| category| account| place| wallet)?") { g -> val n = clean(g[1]); book.kindNamed(n)?.takeIf { it.base != Category.OTHER && Regex("section|category", I).containsMatchIn(said(g)) || it.own }?.let(Command::RemoveSection) ?: place(n)?.let { Command.Open(Command.Page.PLACE, it.name) } ?: book.pots.find { it.name.equals(n, true) }?.let { Command.Open(Command.Page.POT, it.name) } }
         // ---- how it looks and sounds

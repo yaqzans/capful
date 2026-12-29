@@ -386,7 +386,9 @@ fun Tile(@DrawableRes icon: Int, modifier: Modifier = Modifier, size: Dp = 40.dp
 fun Initial(name: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
     val (ground, ink) = ownColor(name.trim().lowercase().hashCode())
     Box(modifier.size(size).background(ground, CircleShape), Alignment.Center) {
-        Text(name.trim().take(1).uppercase(), color = ink, style = Type.strong.copy(fontSize = (size.value * 0.4f).sp))
+        // Of two Johns one is J and the other JB.
+        val letters = name.trim().split(" ").filter { it.isNotEmpty() }.let { all -> all.take(1) + all.drop(1).takeLast(1) }.joinToString("") { it.take(1) }.uppercase()
+        Text(letters, color = ink, style = Type.strong.copy(fontSize = (size.value * if (letters.length > 1) 0.34f else 0.4f).sp), maxLines = 1, softWrap = false)
     }
 }
 

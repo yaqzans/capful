@@ -120,6 +120,7 @@ interface Actions {
     /** Opens a section and puts what belongs in it there. */
     fun openSection(label: String, sign: String, entries: List<Entry>)
     fun giveUp(person: String)
+    fun renamePerson(old: String, new: String)
     fun backUpTo(uri: Uri)
     /** Google's own screen comes up, once. From then on the backup looks after itself. */
     fun signIn()
