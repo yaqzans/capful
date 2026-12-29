@@ -17,6 +17,7 @@ import app.hishab.core.Every
 import app.hishab.core.Layout
 import app.hishab.core.Category
 import app.hishab.core.Kind
+import app.hishab.core.Trial
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -162,7 +163,9 @@ class StoreTest {
         val notifications = shadowOf(app.getSystemService<NotificationManager>())
         QuickEntry.showIdle(app, store)
         val pinned = notifications.allNotifications.single()
-        assertEquals("Add", pinned.actions.single().title)
+        assertEquals(listOf("Write"), pinned.actions.map { it.title.toString() })
+        @Suppress("DEPRECATION") pinned.bigContentView.apply(app, android.widget.FrameLayout(app)).findViewById<android.view.View>(R.id.speak).performClick(); shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(QuickSheet::class.java.name, shadowOf(app).nextStartedActivity.component!!.className)
 
         fun typed(text: String) = Intent(QuickEntry.SAVE).also {
             val input = RemoteInput.Builder(QuickEntry.TEXT).build()
@@ -189,10 +192,40 @@ class StoreTest {
         // Answers that can be touched.
         QuickEntry.handle(app, store, typed("got my salary 3000"))
         val asked = notifications.allNotifications.single()
-        QuickEntry.handle(app, store, shadowOf(asked.actions.single { it.title == "Bank" }.actionIntent).savedIntent)
+        QuickEntry.handle(app, store, press(asked, "Bank"))
         assertEquals(300_000L, balance("Bank"))
         QuickEntry.handle(app, store, typed("good morning"))
         assertTrue(title()!!, title()!!.startsWith("Nothing written down"))
+    }
+
+    /** The buttons in the opened notification: what they say, and what pressing one sends. */
+    @Suppress("DEPRECATION")
+    private fun chips(n: android.app.Notification): List<android.widget.TextView> = n.bigContentView.apply(app, android.widget.FrameLayout(app)).let { v -> listOf(R.id.one, R.id.two, R.id.three).map { v.findViewById<android.widget.TextView>(it) }.filter { it.visibility == android.view.View.VISIBLE } }
+    private fun press(n: android.app.Notification, name: String): Intent {
+        val before = shadowOf(app).broadcastIntents.size
+        chips(n).single { it.text.toString() == name }.performClick(); shadowOf(android.os.Looper.getMainLooper()).idle()
+        return shadowOf(app).broadcastIntents.drop(before).single()
+    }
+
+    /** Payday and the end of a trial come as notifications, once, and can be answered right there. */
+    @Test fun remindersWithButtons() = ready {
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val notifications = shadowOf(app.getSystemService<NotificationManager>())
+        fun find(title: String) = notifications.allNotifications.singleOrNull { it.extras.getString("android.title") == title }
+        suspend fun answer(title: String, label: String) = QuickEntry.handle(app, store, shadowOf(find(title)!!.actions.single { it.title == label }.actionIntent).savedIntent)
+        store.set(Settings.KEEP, "30000"); store.set(Settings.INCOME, "300000")
+        store.set(Settings.TRIALS, Trial.write(listOf(Trial("Netflix", state().today.plusDays(1), 1_500), Trial("Gym", state().today, 3_000), Trial("Later", state().today.plusDays(9)))))
+        save("+3000 salary bank"); DailyJob.run(app, store, state().let { it.today.atTime(12, 0).atZone(it.zone).toInstant().toEpochMilli() })
+        assertEquals("Put $300 aside before it gets spent?", find("Payday")!!.extras.getCharSequence("android.text").toString())
+        assertNull(find("Later is free until tomorrow"))
+        answer("Netflix is free until tomorrow", "I stopped it"); assertNull(find("Netflix is free until tomorrow")); assertEquals(listOf("Gym", "Later"), state().trials.map { it.name })
+        answer("Gym is free until today", "I'll keep it"); assertEquals(3_000L, state().bills.single { it.name == "Gym" }.amount); assertEquals(listOf("Later"), state().trials.map { it.name })
+        val again = shadowOf(find("Payday")!!.actions.single { it.title == "Put it aside" }.actionIntent).savedIntent
+        QuickEntry.handle(app, store, again); assertEquals(30_000L, state().entries.filter { it.kind == Kind.TRANSFER }.sumOf { it.amount }); assertTrue(find("$300 put aside") != null)
+        // Pressed twice it still only happens once.
+        QuickEntry.handle(app, store, again); assertEquals(30_000L, state().entries.filter { it.kind == Kind.TRANSFER }.sumOf { it.amount })
+        // And it isn't asked again for the same pay.
+        DailyJob.run(app, store, state().let { it.today.atTime(12, 0).atZone(it.zone).toInstant().toEpochMilli() }); assertNull(find("Payday"))
     }
 
     /** What went from held money to a place of one's own stays there when the empty one is removed, and it can be taken back. */
@@ -388,12 +421,11 @@ class StoreTest {
         repeat(2) { save("coffee 5") }
         repeat(2) { save("bus 2") }
         QuickEntry.showIdle(app, store)
-        val titles = notifications.allNotifications.single().actions.map { it.title.toString() }
-        assertEquals(setOf("Add", "Coffee 5", "Bus 2"), titles.toSet())
+        assertEquals(setOf("Coffee 5", "Bus 2"), chips(notifications.allNotifications.single()).map { it.text.toString() }.toSet())
         for (name in listOf("Coffee 5", "Bus 2")) { // each button does its own thing
             QuickEntry.showIdle(app, store)
             val before = state().summary.todaySpending
-            val press = shadowOf(notifications.allNotifications.single().actions.single { it.title == name }.actionIntent).savedIntent
+            val press = press(notifications.allNotifications.single(), name)
             QuickEntry.handle(app, store, press)
             assertEquals(name.takeLast(1).toLong() * 100, state().summary.todaySpending - before)
         }

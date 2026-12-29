@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">Capful</string>
+    <string name="speak">Speak</string>
     <string name="add">Add spending</string>
     <string name="widget">What you have, and buttons for the things you often buy</string>
     <string name="credits">Word meanings: GloVe by Pennington, Socher and Manning at Stanford, public domain.\n\nWordNet 3.0, copyright 2006 by Princeton University. All rights reserved. This software and database is provided “as is” and Princeton University makes no representations or warranties, express or implied.\n\nShop names: Name Suggestion Index by the OpenStreetMap community, BSD 3-Clause licence. Provided “as is”, without warranty of any kind.\n\nDishes, products and places: Wikidata, public domain (CC0), and the Shopify Product Taxonomy, copyright Shopify, MIT licence.\n\nLetters: Instrument Sans by The Instrument Sans Project Authors, SIL Open Font License 1.1.\n\nColours: palettes shared by the people of COLOURlovers.</string>

@@ -7,4 +7,7 @@
     <color name="widget_dim">#483C32</color>
     <color name="widget_touch">#C4491B</color>
     <color name="widget_on_touch">#FFF9F5</color>
+    <!-- Clear of what a notification lies on, which is nearly white by day and nearly black at night. -->
+    <color name="note_chip">#D3C3B2</color>
+    <color name="note_dim">#4E4841</color>
 </resources>

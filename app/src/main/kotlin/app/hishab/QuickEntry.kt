@@ -10,6 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
@@ -42,6 +44,10 @@ object QuickEntry {
     const val UNDO = "app.hishab.UNDO"
     const val SHOW = "app.hishab.SHOW"
     const val ONE = "app.hishab.ONE"
+    const val ASIDE = "app.hishab.ASIDE"
+    const val SKIP = "app.hishab.SKIP"
+    const val STOPPED = "app.hishab.STOPPED"
+    const val KEPT = "app.hishab.KEPT"
 
     fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -64,16 +70,31 @@ object QuickEntry {
         )
         val input = RemoteInput.Builder(TEXT).setLabel("coffee 5, got paid 300, lent Sam 20").build()
         val type = NotificationCompat.Action.Builder(
-            R.drawable.ic_notification, "Add",
+            R.drawable.ic_pencil, "Write",
             // Android writes the typed text into this intent, so it has to be mutable.
             broadcast(context, SAVE, if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0),
         ).addRemoteInput(input).setAllowGeneratedReplies(false).build()
+
+        val speak = PendingIntent.getActivity(context, 1, QuickSheet.intent(context, QuickSheet.SPEAK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        // A name that is cut off says nothing, so with long ones there are two.
+        // Opened up it has the usual things as big buttons, or the answers when something was asked, and the microphone next to them.
+        val chips = if (say.isNotEmpty()) say.mapIndexed { i, (label, said) -> label to broadcast(context, SAVE, PendingIntent.FLAG_IMMUTABLE, 30 + i) { putExtra(SAID, said) } } else quick.take(if (quick.take(3).all { it.first.length <= 9 }) 3 else 2).mapIndexed { i, (label, e) -> label to adding(context, e, 10 + i) }
+        val big = RemoteViews(context.packageName, R.layout.quick).apply {
+            setTextViewText(R.id.title, title); setTextViewText(R.id.text, text)
+            setViewVisibility(R.id.text, if (text.isEmpty()) View.GONE else View.VISIBLE)
+            setOnClickPendingIntent(R.id.speak, speak)
+            listOf(R.id.one, R.id.two, R.id.three).forEachIndexed { i, id ->
+                val chip = chips.getOrNull(i)
+                setViewVisibility(id, if (chip == null) View.GONE else View.VISIBLE)
+                if (chip != null) { setTextViewText(id, chip.first); setOnClickPendingIntent(id, chip.second) }
+            }
+        }
 
         return NotificationCompat.Builder(context, CHANNEL)
             .ours()
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle()).setCustomBigContentView(big)
             .setContentIntent(open)
             // Newer Android lets people swipe pinned notifications away, so put it back.
             .setDeleteIntent(broadcast(context, SHOW, PendingIntent.FLAG_IMMUTABLE))
@@ -85,17 +106,7 @@ object QuickEntry {
             .setLocalOnly(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .addAction(type)
-            .apply {
-                // Android shows three buttons at most.
-                say.forEachIndexed { i, (label, said) -> addAction(NotificationCompat.Action.Builder(0, label, broadcast(context, SAVE, PendingIntent.FLAG_IMMUTABLE, 30 + i) { putExtra(SAID, said) }).build()) }
-                if (say.isNotEmpty()) return@apply
-                quick.take(if (undo.isEmpty()) 2 else 1).forEachIndexed { i, (label, e) ->
-                    addAction(NotificationCompat.Action.Builder(0, label, adding(context, e, 10 + i)).build())
-                }
-                if (undo.isNotEmpty()) {
-                    addAction(NotificationCompat.Action.Builder(0, "Undo", undoing(context, undo)).build())
-                }
-            }
+            .apply { if (undo.isNotEmpty()) addAction(NotificationCompat.Action.Builder(0, "Undo", undoing(context, undo)).build()) }
             .build()
     }
 
@@ -108,6 +119,9 @@ object QuickEntry {
     fun undoing(context: Context, ids: List<Long>, notification: Int = 0): PendingIntent =
         broadcast(context, UNDO, PendingIntent.FLAG_IMMUTABLE, notification) { putExtra(IDS, ids.toLongArray()).putExtra(CLOSE, notification) }
 
+    /** For the buttons on the reminders. [notification] is the one they are on. */
+    fun answering(context: Context, action: String, about: String, notification: Int): PendingIntent = broadcast(context, action, PendingIntent.FLAG_IMMUTABLE, notification) { putExtra(SAID, about).putExtra(CLOSE, notification) }
+
     private fun broadcast(context: Context, action: String, flag: Int, code: Int = 0, extras: Intent.() -> Unit = {}): PendingIntent =
         PendingIntent.getBroadcast(
             context, code, Intent(context, QuickEntryReceiver::class.java).setAction(action).apply(extras),
@@ -117,7 +131,7 @@ object QuickEntry {
     /** Nothing is pinned until the app has been set up. */
     suspend fun showIdle(context: Context, store: Store) {
         val state = store.state.first() ?: return
-        show(context, spentToday(state), safe(state) ?: "Press Add and type, like “coffee ${Currencies.example(state.book.money.code)}”", quick = quick(state))
+        show(context, spentToday(state), safe(state) ?: "Press Write, like “coffee ${Currencies.example(state.book.money.code)}”", quick = quick(state))
     }
 
     /** One-tap buttons: what is usually bought by now but isn't there yet, then the usual things for this hour. */
@@ -131,8 +145,8 @@ object QuickEntry {
         val ask = reply.ask
         when {
             ask != null -> show(
-                context, ask.question, (if (reply.entries.isNotEmpty()) "Written down. " else "") + (if (ask.options.isEmpty()) "Press Add and type it" else "Pick one, or press Add and type"),
-                say = ask.options.sortedBy { it.label.length > 14 }.take(2).map { it.label to it.say },
+                context, ask.question, (if (reply.entries.isNotEmpty()) "Written down. " else "") + (if (ask.options.isEmpty()) "Press Write to answer" else "Pick one, or press Write"),
+                say = ask.options.sortedBy { it.label.length > 14 }.let { all -> all.take(if (all.take(3).all { it.label.length <= 9 }) 3 else 2) }.map { it.label to it.say },
             )
             reply.tone == Reply.Tone.DONE && state != null -> added(context, store, reply.entries)
             reply.tone == Reply.Tone.LOST -> show(context, "Nothing written down", "“${reply.said}”. ${reply.line.orEmpty()}")
@@ -155,7 +169,7 @@ object QuickEntry {
     private fun spentToday(state: HomeState) = if (state.settings.hidden) "Write something down" else "${state.book.money.format(state.summary.todaySpending)} spent today"
 
     /** What is left to spend, once there is a week to go by. Before that the hint is more useful. */
-    private fun safe(state: HomeState): String? = state.ahead.takeIf { !state.settings.hidden && it.everyday > 0 && state.safe > 0 }?.let { "About ${state.book.money.format(state.safe)} a day is safe until ${if (it.payday != null) "payday" else "the month ends"}" }
+    private fun safe(state: HomeState): String? = state.ahead.takeIf { !state.settings.hidden && it.everyday > 0 && state.safe > 0 }?.let { "About ${state.book.money.format(state.safe)} a day is safe ${if (it.payday != null) "until payday" else "this month"}" }
 
     /** Does what a notification button asked for. */
     suspend fun handle(context: Context, store: Store, intent: Intent) {
@@ -175,8 +189,30 @@ object QuickEntry {
                 intent.getIntExtra(CLOSE, 0).let { if (it != 0) context.getSystemService<NotificationManager>()!!.cancel(it) }
                 showIdle(context, store)
             }
+            ASIDE -> {
+                val id = intent.getIntExtra(CLOSE, 0); val state = store.state.first()
+                // Pressed twice, or put aside in the app already: then there is no pay left to ask about.
+                val pay = state?.payday?.takeIf { "${it.id}" == intent.getStringExtra(SAID) }
+                if (pay == null) context.getSystemService<NotificationManager>()!!.cancel(id)
+                else {
+                    val saved = store.aside(state.toPutAside(pay.amount), pay.account)
+                    Reminders.show(context, id, if (state.settings.hidden) "Put aside" else "${state.book.money.format(saved.sumOf { it.amount })} put aside", saved.mapNotNull { it.note.ifEmpty { null } }.distinct().let { if (it.isEmpty()) "It's in your savings." else "For ${it.joinToString(" and ")}." }, saved.map { it.id })
+                }
+                showIdle(context, store)
+            }
+            SKIP -> { store.turnDown("pay ${intent.getStringExtra(SAID)}"); context.getSystemService<NotificationManager>()!!.cancel(intent.getIntExtra(CLOSE, 0)) }
+            STOPPED, KEPT -> {
+                val state = store.state.first()
+                state?.trials?.find { it.name == intent.getStringExtra(SAID) }?.let { t ->
+                    if (intent.action == KEPT && t.amount > 0) store.setBill(t.asBill(state))
+                    store.set(Settings.TRIALS, app.hishab.core.Trial.write(state.trials - t))
+                }
+                context.getSystemService<NotificationManager>()!!.cancel(intent.getIntExtra(CLOSE, 0))
+                showIdle(context, store)
+            }
             else -> showIdle(context, store)
         }
+        Reminders.payday(context, store)
         HomeWidget.refresh(context, store)
     }
 }

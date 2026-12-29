@@ -53,6 +53,7 @@ Don't feel like typing? The number pad does the same with a few taps, and the bu
 - **A weekly report** on the day you like, and your week starts when you say it does.
 - **Eight looks,** one for the day and one for the evening.
 - **Backup** to your own Google Drive if you want it. A new phone carries on where the old one stopped.
+- **From the notification.** Type into it, or touch the microphone: a small sheet listens, writes it down and goes away again.
 - Monthly bills that write themselves down, bank messages turned into entries, a widget, a spreadsheet export.
 
 ## Install

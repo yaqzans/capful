@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" style="@style/TextAppearance.Compat.Notification.Title" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/text" android:layout_width="match_parent" android:layout_height="wrap_content" style="@style/TextAppearance.Compat.Notification" android:textColor="@color/note_dim" android:maxLines="6" android:ellipsize="end" />
+    <!-- One touch and it is written down, or the answer is given. -->
+    <LinearLayout android:id="@+id/chips" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:baselineAligned="false" android:gravity="center_vertical">
+        <TextView android:id="@+id/one" style="@style/Chip.Wide" />
+        <TextView android:id="@+id/two" style="@style/Chip.Wide" />
+        <TextView android:id="@+id/three" style="@style/Chip.Wide" />
+        <ImageView android:id="@+id/speak" android:layout_width="52dp" android:layout_height="44dp" android:paddingTop="10dp" android:paddingBottom="10dp" android:layout_marginStart="2dp"
+            android:background="@drawable/widget_add" android:src="@drawable/ic_mic" android:tint="@color/widget_on_touch" android:contentDescription="@string/speak" />
+    </LinearLayout>
+</LinearLayout>

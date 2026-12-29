@@ -48,6 +48,17 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- Say or write one thing from the notification, without leaving what is on the screen. -->
+        <activity
+            android:name=".QuickSheet"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="app.hishab.quick"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Hishab.Sheet"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- System broadcasts still reach a receiver that is not exported. -->
         <receiver android:name=".QuickEntryReceiver" android:exported="false">
             <intent-filter>

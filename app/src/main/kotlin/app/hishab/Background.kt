@@ -45,7 +45,7 @@ object Reminders {
     fun open(context: Context, action: String = Intent.ACTION_MAIN): PendingIntent =
         PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    fun show(context: Context, id: Int, title: String, text: String, undo: List<Long> = emptyList(), action: String = Intent.ACTION_MAIN) {
+    fun show(context: Context, id: Int, title: String, text: String, undo: List<Long> = emptyList(), action: String = Intent.ACTION_MAIN, /** Buttons, each with what it does. */ answers: List<Pair<String, PendingIntent>> = emptyList()) {
         if (!QuickEntry.allowed(context)) return
         val manager = context.getSystemService<NotificationManager>()!!
         manager.createNotificationChannel(
@@ -56,10 +56,26 @@ object Reminders {
             NotificationCompat.Builder(context, CHANNEL).ours()
                 .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(open(context, action)).setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                // Each for itself: some phones fold two into one and hide the buttons.
+                .setOnlyAlertOnce(true).setGroup("capful.$id")
+                .apply { answers.forEach { (label, does) -> addAction(0, label, does) } }
                 .apply { if (undo.isNotEmpty()) addAction(0, "Undo", QuickEntry.undoing(context, undo, id)) }
                 .build(),
         )
     }
+
+    /** As soon as pay is in, wherever it was written down, and once for each. In the app itself there is a card for it. */
+    suspend fun payday(context: Context, store: Store, now: Long = System.currentTimeMillis()) {
+        val state = store.state.first() ?: return
+        val pay = state.payday ?: return
+        if (Instant.ofEpochMilli(now).atZone(state.zone).hour !in 8..21) return
+        val told = store.setting(Settings.TOLD).orEmpty().split("|").filter { it.isNotEmpty() }
+        if ("pay ${pay.id}" in told) return
+        store.set(Settings.TOLD, (told + "pay ${pay.id}").takeLast(60).joinToString("|"))
+        val sum = if (state.settings.hidden) "something" else state.book.money.format(state.toPutAside(pay.amount).sumOf { it.second })
+        show(context, PAY, "Payday", "Put $sum aside before it gets spent?", answers = listOf("Put it aside" to QuickEntry.answering(context, QuickEntry.ASIDE, "${pay.id}", PAY), "Not this time" to QuickEntry.answering(context, QuickEntry.SKIP, "${pay.id}", PAY)))
+    }
+    private const val PAY = 3001
 
     /** "Netflix 15 tomorrow", for bills that are due today or tomorrow. */
     fun coming(bills: List<Bill>, today: LocalDate): List<Bill> = bills.filter { it.every != Every.WEEK && ChronoUnit.DAYS.between(today, it.next) in 0..1 }
@@ -214,9 +230,11 @@ class DailyJob : JobService() {
             if (hour in 9..20) {
                 // In time to stop it.
                 state.settings.trials.filter { it.ends in state.today..state.today.plusDays(1) && once("free ${it.name.lowercase()} ${it.ends}") }.forEach { t ->
-                    Reminders.show(context, 5000 + (t.name.lowercase().hashCode() and 0xFFF), "${t.name} is free until ${if (t.ends == state.today) "today" else "tomorrow"}", "Stop it in time if you don't want to pay${if (t.amount > 0 && !state.settings.hidden) " ${money.format(t.amount)}" else ""}.")
+                    val id = 5000 + (t.name.lowercase().hashCode() and 0xFFF)
+                    // Without a price it can only become a bill in the app, where that is asked.
+                    val keep = if (t.amount > 0) QuickEntry.answering(context, QuickEntry.KEPT, t.name, id) else Reminders.open(context)
+                    Reminders.show(context, id, "${t.name} is free until ${if (t.ends == state.today) "today" else "tomorrow"}", "Stop it in time if you don't want to pay${if (t.amount > 0 && !state.settings.hidden) " ${money.format(t.amount)}" else ""}.", answers = listOf("I stopped it" to QuickEntry.answering(context, QuickEntry.STOPPED, t.name, id), "I'll keep it" to keep))
                 }
-                state.payday?.takeIf { once("pay ${it.id}") }?.let { Reminders.show(context, 3001, "Payday", if (state.settings.hidden) "Put something aside before it gets spent?" else "Put ${money.format(state.toPutAside(it.amount).sumOf { p -> p.second })} aside before it gets spent?") }
                 // Said once, on the day that was picked for it.
                 (state.summary.owed.map { it to true } + state.summary.owes.map { it to false }).forEach { (who, theirs) ->
                     val (name, amount) = who
@@ -233,6 +251,7 @@ class DailyJob : JobService() {
                 }
             }
             store.set(Settings.TOLD, told.takeLast(60).joinToString("|"))
+            Reminders.payday(context, store, now)
             val last = state.settings.backedUp ?: 0
             if (now - last > 20L * 60 * 60 * 1000 || state.settings.backupTo == null) Backup.run(context, store, now)
             // At least once a day, also when nothing was written down.
@@ -352,6 +371,7 @@ class MessageReceiver : BroadcastReceiver() {
             val added = store.addMessage(text, sender) ?: return
             val e = added.first()
             Reminders.show(context, 4000 + (e.id % 1000).toInt(), "Added from a message", e.describe(state.book), added.map { it.id })
+            Reminders.payday(context, store)
             QuickEntry.showIdle(context, store)
             HomeWidget.refresh(context, store)
         }
