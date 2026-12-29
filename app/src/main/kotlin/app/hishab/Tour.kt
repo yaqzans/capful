@@ -77,7 +77,7 @@ import kotlinx.coroutines.launch
 private class Stop(val title: String, val text: String, /** What is shown, and whether it is this page that is being looked at. */ val show: @Composable (HomeState, Boolean, Dp) -> Unit)
 
 /**
- * Six short pages for somebody who has never seen this. What is on them is not a picture: these are the real parts of the app,
+ * Seven short pages for somebody who has never seen this. What is on them is not a picture: these are the real parts of the app,
  * on a made-up month in the owner's own money. They play by themselves until a finger takes over.
  * Shown once after setting up, and again from Settings.
  */
@@ -88,9 +88,10 @@ internal fun TourScreen(state: HomeState, onDone: () -> Unit) {
             Stop("Say what you spent", "Type it or say it, the way you would tell a friend. It works out what, how much and who.") { s, on, _ -> Said(s, on) },
             Stop("Or tap it in", "Type how much, pick what it was for, press Save. The button always says what it is going to do.") { s, on, high -> Tapped(s, on, high) },
             Stop("Every day of the month", "Drag the handle back to see a day that is gone, or ahead to see what will be left after your bills.") { s, on, _ -> Days(s, on) },
+            Stop("How far your money goes", "What you can spend a day until you get paid, what will be left, and what went today. Touch a number to see the sum behind it.") { s, on, _ -> Goes(s, on) },
             Stop("Where it went", "Give the wheel a flick, or touch a part of it. Every section has its own colour. Try it here.") { s, on, _ -> Went(s, on) },
             Stop("Where it is, and who has it", "Each block is a place you keep money. Hold one and drag it onto another to move some. Try it here.") { s, on, high -> Places(s, on, high) },
-            Stop("It looks after itself", "A report on the day you pick, a backup in your own Google Drive, and “How it works” in Settings when you forget something.") { _, on, _ -> Itself(on) },
+            Stop("It looks after itself", "Payments from your bank's messages if you turn that on, a report on the day you pick, a backup in your own Google Drive, and “How it works” in Settings.") { _, on, _ -> Itself(on) },
         )
     }
     val money = state.book.money
@@ -153,6 +154,7 @@ private fun Said(state: HomeState, on: Boolean) {
         listOf(
             "Lunch ${say(12)} and the bus ${say(2)}" to listOf(Noted(0, R.drawable.ic_food, "Lunch", "Food", -of(12)), Noted(0, R.drawable.ic_transport, "Bus", "Transportation", -of(2))),
             "Lent Sam ${say(20)}" to listOf(Noted(0, R.drawable.ic_people, "Sam owes you", "Not your spending", -of(20))),
+            "Borrowed ${say(30)} from Leo for a cake" to listOf(Noted(0, R.drawable.ic_food, "Cake", "Food", -of(30)), Noted(0, R.drawable.ic_lend, "You owe Leo", "Until you pay it back", of(30))),
             "Dinner ${say(40)}, split with Maya" to listOf(Noted(0, R.drawable.ic_food, "Dinner", "Your half", -of(20)), Noted(0, R.drawable.ic_people, "Maya owes you", "The other half", -of(20))),
             "Got paid ${say(900)}" to listOf(Noted(0, R.drawable.ic_money_in, "Salary", "Came in", of(900))),
             "Meds ${say(9)} yesterday" to listOf(Noted(0, R.drawable.ic_health, "Medicine", "Health, yesterday", -of(9))),
@@ -287,6 +289,29 @@ private fun Days(state: HomeState, on: Boolean) {
         MonthGraph(state, days, now, at, { mine = true }) { mine = true; from = it - now }
         Strip(state, day)
         Glance(state)
+    }
+}
+
+/** The three numbers, one after the other with the sum behind it, and the day it all depends on. */
+@Composable
+private fun Goes(sample: HomeState, on: Boolean) {
+    // Somebody who has said when they get paid, and how much.
+    val state = remember(sample) { sample.copy(settings = Settings(mapOf(Settings.PAID to "m25", Settings.INCOME to "${Sample.of(sample.book.money, 2400)}"))) }
+    var n by remember { mutableIntStateOf(0) }
+    LaunchedEffect(on) { if (on) while (true) { delay(3600); n = (n + 1) % 3 } }
+    val money = state.book.money
+    Column {
+        Column(Modifier.padding(horizontal = Side)) {
+            Text("You have", color = colors.dim)
+            Amount(money.plain(state.summary.total / money.one * money.one), money, style = Type.total, room = 5)
+        }
+        Box(Modifier.padding(top = 6.dp).heightIn(min = 232.dp)) { Glance(state, shown = n) }
+        OnCard {
+            Row(Modifier.padding(horizontal = Side).fillMaxWidth().background(colors.ground, ControlShape).padding(13.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Tile(R.drawable.ic_day, size = 40.dp)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) { Text("“I get paid on the 25th”", style = Type.strong); Text("Say it once. If it varies, that's fine too.", color = colors.dim, style = Type.small) }
+            }
+        }
     }
 }
 

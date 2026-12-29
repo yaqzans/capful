@@ -48,6 +48,7 @@ object QuickEntry {
     const val SKIP = "app.hishab.SKIP"
     const val STOPPED = "app.hishab.STOPPED"
     const val KEPT = "app.hishab.KEPT"
+    const val TWO = "app.hishab.TWO"
 
     fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -170,7 +171,7 @@ object QuickEntry {
     private fun spentToday(state: HomeState) = if (state.settings.quiet) "Write something down" else "${state.book.money.format(state.summary.todaySpending)} spent today"
 
     /** What is left to spend, once there is a week to go by. Before that the hint is more useful. */
-    private fun safe(state: HomeState): String? = state.ahead.takeIf { !state.settings.quiet && it.everyday > 0 && state.safe > 0 }?.let { "About ${state.book.money.format(state.safe)} a day is safe ${if (it.payday != null) "until payday" else "this month"}" }
+    private fun safe(state: HomeState): String? = state.ahead.takeIf { !state.settings.quiet && it.everyday > 0 && state.safe > 0 }?.let { "You can spend about ${state.book.money.format(state.safe)} a day" + if (it.payday != null) " until payday" else "" }
 
     /** Does what a notification button asked for. */
     suspend fun handle(context: Context, store: Store, intent: Intent) {
@@ -202,6 +203,12 @@ object QuickEntry {
                 showIdle(context, store)
             }
             SKIP -> { store.turnDown("pay ${intent.getStringExtra(SAID)}"); context.getSystemService<NotificationManager>()!!.cancel(intent.getIntExtra(CLOSE, 0)) }
+            TWO -> {
+                val (was, new) = intent.getStringExtra(SAID).orEmpty().split(" ").map(app.hishab.core.Twice::unpack).let { it.getOrNull(0) to it.getOrNull(1) }
+                if (was != null && new != null) store.two(was, new)
+                context.getSystemService<NotificationManager>()!!.cancel(intent.getIntExtra(CLOSE, 0))
+                showIdle(context, store)
+            }
             STOPPED, KEPT -> {
                 val state = store.state.first()
                 state?.trials?.find { it.name == intent.getStringExtra(SAID) }?.let { t ->

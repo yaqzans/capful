@@ -90,9 +90,9 @@ class LookTest : Screens() {
     /** The first page and the tour, caught at three moments each. None of them may look empty or unfinished. */
     private fun tour(name: String, currency: String = "USD") {
         life(opening, currency = currency, settings = mapOf(Store.NO to "")); show()
-        for (n in 1..6) {
+        for (n in 1..7) {
             picture("tour/$name-$n-a"); compose.mainClock.advanceTimeBy(2_600); picture("tour/$name-$n-b"); compose.mainClock.advanceTimeBy(3_300); picture("tour/$name-$n-c")
-            tapLast(if (n < 6) "Next" else "Start")
+            tapLast(if (n < 7) "Next" else "Start")
         }
         need("You have")
     }

@@ -4,7 +4,7 @@
 
 <p align="center">A money app for Android. Tell it what you spent, the way you would tell a friend.</p>
 
-<p align="center"><a href="https://github.com/yaqzans/capful/releases/latest/download/Capful.apk"><b>Download for Android (5 MB)</b></a><br>
+<p align="center"><a href="https://github.com/yaqzans/capful/releases/latest/download/Capful.apk"><b>Download for Android (11 MB)</b></a><br>
 Android 8 or newer. Free, no ads, no account.<br>
 <a href="https://yaqzans.github.io/capful/">See the website and try a sentence in your browser</a></p>
 

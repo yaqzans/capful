@@ -29,7 +29,7 @@ class PaymentNotes : NotificationListenerService() {
         if (!worthReading(sbn.packageName, label, title, sms)) return
         val text = (n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: n.extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
         val app = applicationContext
-        CoroutineScope(Dispatchers.IO).launch { runCatching { take(app, Store.get(app), if (sms) title else "$label $title", text) } }
+        CoroutineScope(Dispatchers.IO).launch { runCatching { take(app, Store.get(app), if (sms) title else "$label $title", text, if (sms) "sms:${title.trim().lowercase()}" else "app:${sbn.packageName}") } }
     }
 
     companion object {
@@ -40,10 +40,12 @@ class PaymentNotes : NotificationListenerService() {
         fun worthReading(packageName: String, label: String, title: String, sms: Boolean): Boolean =
             if (sms) title.isNotBlank() && MessageReceiver.fromBusiness(title) else !TALK.containsMatchIn(label) && (MONEY.containsMatchIn(label) || MONEY.containsMatchIn(packageName.substringAfter('.')))
 
-        suspend fun take(context: Context, store: Store, from: String, text: String) {
+        suspend fun take(context: Context, store: Store, from: String, text: String, source: String = "app:$from") {
             val state = store.state.first() ?: return
             if (!state.settings.notes || !MessageReader.looksLikeOne(text)) return
-            MessageReceiver.write(context, store, from, text)
+            // Text messages are read as they come in when that is on, so what the message app shows of them is nothing new.
+            if (source.startsWith("sms:") && state.settings.messages && context.checkSelfPermission(android.Manifest.permission.RECEIVE_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+            MessageReceiver.write(context, store, from, text, source)
         }
 
         fun allowed(context: Context): Boolean = Phone.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty().split(":").any { ComponentName.unflattenFromString(it)?.packageName == context.packageName }

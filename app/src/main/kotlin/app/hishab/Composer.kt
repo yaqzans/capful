@@ -363,7 +363,7 @@ private fun Answer(state: HomeState, reply: Reply, actions: Actions, onFix: (Ent
                 // Whatever typing changed, one touch puts it back.
                 if (reply.back) TextLink("Undo", Modifier.padding(top = 8.dp), onClick = actions::undo)
                 IconButton(R.drawable.ic_close, "Close", Modifier.padding(top = 8.dp, end = 4.dp), colors.dim, actions::closeReply)
-            }
+            }.also { if (reply.choices.isNotEmpty()) Chips(Modifier.padding(start = Side, end = Side, top = 10.dp)) { reply.choices.forEachIndexed { i, (label, say) -> Small(label, i == 0) { actions.say(say) } } } }
             Reply.Tone.LOST -> Row(Modifier.padding(start = Side, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(reply.line.orEmpty(), Modifier.weight(1f), style = Type.strong)
                 IconButton(R.drawable.ic_close, "Close", color = colors.dim, onClick = actions::closeReply)
@@ -379,7 +379,7 @@ private fun Answer(state: HomeState, reply: Reply, actions: Actions, onFix: (Ent
                 }
                 val many = reply.entries.size > 2
                 // It is safe already. This is only for when something was understood wrongly.
-                if (!many && reply.ask == null && reply.who?.settled != false) Text("Not right? Touch what should change.", Modifier.padding(start = Side, bottom = 6.dp), colors.dim, style = Type.small)
+                if (!many && reply.ask == null && reply.who?.settled != false && reply.twin == null) Text("Not right? Touch what should change.", Modifier.padding(start = Side, bottom = 6.dp), colors.dim, style = Type.small)
                 reply.entries.forEach { e ->
                     // The list itself is the truth: it may have been changed on another screen.
                     val now = state.entries.find { it.id == e.id } ?: e
@@ -435,6 +435,16 @@ private fun Answer(state: HomeState, reply: Reply, actions: Actions, onFix: (Ent
         }
         reply.ask?.let { Question(it, actions, saved = reply.entries.isNotEmpty()) }
         reply.who?.let { SameOne(state, it, reply.entries, actions) }
+        reply.twin?.let { t ->
+            Asking(t.id) {
+                Text("Is it the same payment?", color = colors.onTouch, style = Type.strong)
+                Text("A message told about ${t.title(state.book)}, ${money.format(t.amount)} from ${state.book.name(t.account)}.", Modifier.padding(top = 2.dp), colors.onTouch, style = Type.small)
+                Chips(Modifier.padding(top = 11.dp)) {
+                    Chip("Yes, count it once", ground = colors.field) { actions.say("count it once") }
+                    Chip("No, two payments", ground = colors.field) { actions.say("two payments") }
+                }
+            }
+        }
     }
 }
 

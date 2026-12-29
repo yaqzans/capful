@@ -2,6 +2,7 @@ package app.hishab
 
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextReplacement
+import app.hishab.core.Entry
 import app.hishab.core.Kind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,6 +67,30 @@ class SameNameTest : Screens() {
         say("took 5 from john to pay jack"); need("The same John as before?"); tap("Another John"); until("This is a new John"); assertEquals(1_000L to 500L, owes("John") to owes("John B")); assertEquals(1_500L, owes("Jack")); press("Done")
         // More than he had to get: the rest is his to keep, and he never owes less than nothing.
         say("took 20 from Rosa to pay jack"); need("counts as given"); picture("john-given"); assertEquals(0L, owes("Jack")); say("borrowed 7 from jack"); assertEquals(700L, owes("Jack"))
+    }
+
+    /** What a bank told about, typed as well: asked once, on the card. */
+    @Test fun theSamePayment() {
+        usualLife(mapOf(Settings.MESSAGES to "yes")); show(); kotlinx.coroutines.runBlocking { store.hear("Payment of $12.00 to STARBUCKS successful. Balance $188.00", "MYBANK") }; settle()
+        say("lunch 12"); until("Is it the same payment?"); picture("twin"); tap("Yes, count it once"); until("Counted once"); picture("twin-once"); assertEquals(1, state().entries.count { it.amount == 1_200L && it.note.lowercase() in setOf("lunch", "starbucks") && it.at >= state().now - 60_000 })
+    }
+
+    private fun cash() = state().summary.accounts[1L] ?: 0
+
+    /** Advice, orders and notes, said in the app. */
+    @Test fun goodAdvice() {
+        usualLife(); show(); val before = state().entries.size
+        say("is it okay to spend 200 if i want 1000 left at the end of the week"); until("Living as usual"); picture("wise-okay"); say("how can i save more"); until("a year"); picture("wise-advice"); say("how much do i save in a week"); until("a week"); assertEquals("asking writes nothing down", before, state().entries.size)
+        say("remember the door code is 5512"); until("I'll remember"); assertEquals(1, state().settings.memos.size); say("what was the door code?"); until("5512"); picture("wise-memo"); assertEquals(before, state().entries.size)
+        say("i lost my wallet"); until("How much was in it?"); picture("wise-lost"); tap("All of it"); until("is at zero now"); assertEquals(0L, cash()); say("undo"); assertTrue(cash() > 0)
+        say("move everything from cash to bank"); until("All of Cash"); assertEquals(0L, cash()); say("add 500 to bank"); until("came in")
+        press("Close"); press("Settings"); tap("What I remember"); need("door code"); picture("memos"); press("Forget The door code is 5512"); until("You can say"); picture("memos-none"); press("Back"); tap("Payday"); need("When do you get paid?"); picture("payday-page"); press("Day 25"); until("Next on"); picture("payday-picked"); tap("Every week"); picture("payday-week")
+    }
+
+    /** Somebody new: nothing is made up, and it asks once when they get paid. */
+    @Test fun theFirstWeek() {
+        life(listOf(Entry(Kind.OPENING, 300_000, 2, at = ago(1)), Entry(Kind.EXPENSE, 1_200, 1, category = app.hishab.core.Category.FOOD, note = "lunch", at = ago(0))), currency = "USD"); show()
+        need("You can spend"); need("Still learning"); need("When do you get paid?"); picture("first-week"); tap("You can spend"); need("it has to last a month"); picture("first-week-open"); say("i get paid on the 25th"); until("You get paid"); assertEquals("m25", state().settings.paid!!.write()); picture("first-week-payday")
     }
 
     @Test fun anotherNameOnTheirPage() {

@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import app.hishab.core.Currencies
 import app.hishab.core.Ahead
 import app.hishab.core.Kind
 import kotlin.math.abs
@@ -306,20 +307,22 @@ internal fun Strip(state: HomeState, day: Ahead.Day) {
 
 /** The three figures that answer most questions: can I spend, does it last, what did today cost. */
 @Composable
-internal fun Glance(state: HomeState) {
+internal fun Glance(state: HomeState, /** Opened by the tour, one after the other. */ shown: Int? = null, onPayday: (() -> Unit)? = null) {
     val a = state.ahead
     val money = state.book.money
     fun f(minor: Long) = if (state.settings.hidden) "•••" else (if (minor < 0) "−" else "") + money.plain(minor)
-    val target = if (a.payday != null) "payday" else "month end"
+    val end = a.lowest?.date
+    // "At month end", and close to that the end of the next one, by name.
+    val target = if (a.payday != null) "payday" else if (end == null || end.month == state.today.month) "month end" else "the end of ${end.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)}"
     val line = colors.line
     // Touch a figure to see where it comes from. Nobody trusts a number that can't explain itself.
-    var open by rememberSaveable { mutableIntStateOf(-1) }
+    var opened by rememberSaveable { mutableIntStateOf(-1) }; val open = shown ?: opened
     Column(Modifier.animateContentSize(tween(200, easing = Settle)).padding(horizontal = Side).lineBelow(line)) {
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp), Arrangement.spacedBy(7.dp)) {
             // Each in a colour of its own, like the places on the Money page. Never the strong one: that is for what the finger holds.
             @Composable fun tile(n: Int) = colors.calm[n % colors.calm.size]
             @Composable fun figure(n: Int, label: String, amount: String, more: String, modifier: Modifier) = Column(
-                modifier.semantics(mergeDescendants = true) { selected = open == n }.tap(label = "How it is worked out", give = 0.02f) { open = if (open == n) -1 else n }.background(tile(n).first, BlockShape).heightIn(min = 48.dp).padding(13.dp, 11.dp),
+                modifier.semantics(mergeDescendants = true) { selected = open == n }.tap(label = "How it is worked out", give = 0.02f) { opened = if (open == n) -1 else n }.background(tile(n).first, BlockShape).heightIn(min = 48.dp).padding(13.dp, 11.dp),
             ) {
                 val ink = tile(n).second
                 Text(label, color = ink, style = Type.small, maxLines = 1)
@@ -328,22 +331,23 @@ internal fun Glance(state: HomeState) {
                 BoxWithConstraints(Modifier.height(with(LocalDensity.current) { Type.glance.lineHeight.toDp() }), Alignment.CenterStart) { Text(amount, color = ink, style = Type.glance.let { g -> g.copy(fontSize = minOf(g.fontSize.value, maxWidth.value / (amount.length * 0.56f * letters)).coerceAtLeast(13f).sp) }, maxLines = 1) }
                 Text(more, color = ink, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            val safe = f(rolling(state.safe, money.one)); val perDay = if (state.safe < a.aDay) "a day, on budget" else if (a.payday != null) "a day to payday" else "a day, this month"
+            val safe = f(rolling(state.safe, money.one)); val perDay = if (state.safe < a.aDay) "a day, on budget" else if (a.by == app.hishab.core.Ahead.By.PAYDAY) "a day to payday" else "a day"
             val low = a.lowest?.let { f(rolling(it.total / money.one * money.one, money.one)) }; val spent = f(rolling(state.summary.todaySpending, if (state.summary.todaySpending % money.one == 0L) money.one else 1))
             if (roomy()) {
-                figure(0, "Safe to spend", safe, perDay, Modifier.weight(1.3f))
-                low?.let { figure(1, "By $target", it, "left, about", Modifier.weight(1.12f)) }
-                figure(2, "Today", spent, "spent", Modifier.weight(0.86f))
+                figure(0, "You can spend", safe, perDay, Modifier.weight(1.24f))
+                // What an ordinary day costs takes a week to know. Until then a number would only be made up.
+                if (low != null) figure(1, "Left", low, "at $target", Modifier.weight(1.2f)) else figure(1, "Still learning", "${a.learned} of 7", "days", Modifier.weight(1.2f))
+                figure(2, "Spent", spent, "today", Modifier.weight(0.84f))
             } else Column {
                 // Big letters on a small phone: one under the other, so that every word is there.
                 @Composable fun line(n: Int, label: String, amount: String, more: String) = Row(
-                    Modifier.offset(x = (-8).dp).fillMaxWidth().semantics(mergeDescendants = true) { selected = open == n }.tap(label = "How it is worked out", give = 0.02f) { open = if (open == n) -1 else n }.background(if (open == n) colors.soft else colors.ground, ControlShape).heightIn(min = 48.dp).padding(8.dp, 6.dp),
+                    Modifier.offset(x = (-8).dp).fillMaxWidth().semantics(mergeDescendants = true) { selected = open == n }.tap(label = "How it is worked out", give = 0.02f) { opened = if (open == n) -1 else n }.background(if (open == n) colors.soft else colors.ground, ControlShape).heightIn(min = 48.dp).padding(8.dp, 6.dp),
                     Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) { Text(label, color = colors.text, style = Type.small); Text(more, color = colors.dim, style = Type.small) }
                     Text(amount, style = Type.glance, maxLines = 1)
                 }
-                line(0, "Safe to spend", safe, perDay); low?.let { line(1, "By $target", it, "left, about") }; line(2, "Today", spent, "spent")
+                line(0, "You can spend", safe, perDay); if (low != null) line(1, "Left", low, "at $target") else line(1, "Still learning", "${a.learned} of 7", "days"); line(2, "Spent", spent, "today")
             }
         }
         if (open >= 0) Column(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(5.dp)) {
@@ -354,18 +358,35 @@ internal fun Glance(state: HomeState) {
             val nights = if (a.nights == 1L) "1 day" else "${a.nights} days"
             when (open) {
                 0 -> {
-                    sum("In the places you pay from", f(a.spendable))
-                    if (a.due > 0) sum("Bills before $target", "−" + f(a.due))
+                    val byIncome = a.by == app.hishab.core.Ahead.By.INCOME; val byPayday = a.by == app.hishab.core.Ahead.By.PAYDAY
+                    if (byIncome) {
+                        // Living from what comes in: the rest is what they have, and may keep.
+                        sum("Comes in each month", f(a.comes ?: 0)); state.bills.sumOf { it.perMonth }.takeIf { it > 0 }?.let { sum("Bills each month", "−" + f(it)) }
+                    } else {
+                        sum("In the places you pay from", f(a.spendable))
+                        if (a.due > 0) sum(if (a.payday != null) "Bills before payday" else "Bills in the next $nights", "−" + f(a.due))
+                    }
                     if (state.safe < a.aDay) {
                         sum("That could be", f(a.aDay) + " a day")
                         sum("To keep ${f(state.settings.keep ?: 0)} this month", f(state.safe) + " a day", true)
-                    } else sum("Shared over $nights", f(a.aDay) + " a day", true)
+                    } else sum(if (byIncome) "Shared over 30 days" else if (byPayday) "Shared over $nights, until payday" else "Shared over 30 days", f(a.aDay) + " a day", true)
+                    if (byIncome) Text("What you have on top of that can stay.", color = colors.dim, style = Type.small)
+                    if (a.payday != null && a.comes == null) Text("Tell me how much you get, like “my salary is ${Currencies.example(money.code)}00 a month”, and this gets better.", color = colors.dim, style = Type.small)
+                    if (a.payday == null && state.settings.paid == null) {
+                        Text("I don't know when you get paid, so it has to last a month.", color = colors.dim, style = Type.small)
+                        if (onPayday != null) TextLink("Tell me when you get paid", Modifier.offset(x = (-12).dp), onClick = onPayday)
+                    }
                 }
                 1 -> {
-                    sum("You have now", f(state.summary.total))
-                    if (a.due > 0) sum("Bills on the way", "−" + f(a.due))
-                    if (a.everyday > 0) sum("An ordinary day costs about", f(a.everyday / money.one * money.one))
-                    a.lowest?.let { sum("Left the day before $target", f(it.total / money.one * money.one), true) }
+                    val at = a.lowest
+                    if (at == null) Text("After a week of writing things down I know what an ordinary day costs you. Then this says about how much will be left.", color = colors.dim, style = Type.small)
+                    else {
+                        val away = (at.date.toEpochDay() - state.today.toEpochDay()).toInt(); val usual = a.everyday * away
+                        sum("You have now", f(state.summary.total))
+                        (state.summary.total - usual - at.total).takeIf { it > 0 }?.let { sum("Bills until then", "−" + f(it)) }
+                        sum("$away ordinary ${if (away == 1) "day" else "days"}, about ${f(a.everyday / money.one * money.one)} each", "−" + f(usual / money.one * money.one))
+                        sum(if (a.payday != null) "Left the day before payday" else "Left at $target", f(at.total / money.one * money.one), true)
+                    }
                 }
                 else -> {
                     val kinds = remember(state.entries, state.today) { state.entries.filter { state.day(it) == state.today && it.spending > 0 }.groupBy { it.category }.map { (k, all) -> (k?.label ?: "Not sorted yet") to all.sumOf { it.spending } }.sortedByDescending { it.second } }

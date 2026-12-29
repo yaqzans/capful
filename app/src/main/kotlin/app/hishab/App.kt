@@ -180,6 +180,8 @@ internal sealed interface Over {
     data object Backup : Over
     data object Rules : Over
     data object Lock : Over
+    data object Payday : Over
+    data object Memos : Over
 
     /** The sections spending is sorted into. */
     data object Sections : Over
@@ -299,6 +301,8 @@ private fun OverScreen(over: Over, state: HomeState, actions: Actions, local: St
         is Over.Person -> PersonScreen(state, over.name, actions, open, close)
         Over.Budget -> BudgetScreen(state, actions, open, close)
         Over.Lock -> LockPage(state, actions, close)
+        Over.Payday -> PaydayPage(state, actions, close)
+        Over.Memos -> MemosPage(state, actions, close)
         is Over.SaveFor -> SaveForScreen(state, state.goals.find { it.name == over.name }, actions, close)
         is Over.PutAside -> state.goals.find { it.name == over.name }?.let { PutAsideScreen(state, it, actions, home, close) }
         is Over.Free -> TrialScreen(state, state.trials.find { it.name == over.name }, over.keep, actions, close)

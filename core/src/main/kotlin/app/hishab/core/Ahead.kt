@@ -9,7 +9,8 @@ import kotlin.math.abs
  * The total on each day: four weeks back as it was, two weeks ahead as it will be if nothing special happens.
  * What is ahead is a guess from the bills, the usual payday and what an ordinary day costs, so it never claims more.
  */
-class Ahead(private val book: Book, private val entries: List<Entry>, private val summary: Summary, private val bills: List<Bill>, val today: LocalDate, private val zone: ZoneId) {
+class Ahead(private val book: Book, private val entries: List<Entry>, private val summary: Summary, private val bills: List<Bill>, val today: LocalDate, private val zone: ZoneId,
+    /** When they said they get paid. It counts more than what the app has seen. */ private val said: Payday? = null, /** What comes in each month, when they said that. */ private val income: Long? = null) {
     /** Something that is going to happen. Below zero is money leaving. */
     data class Coming(val name: String, val amount: Long)
     data class Day(val date: LocalDate, val total: Long, val spent: Long, val coming: List<Coming> = emptyList())
@@ -18,7 +19,7 @@ class Ahead(private val book: Book, private val entries: List<Entry>, private va
     private val began: LocalDate = dated.minOfOrNull { it.first } ?: today
 
     /** The biggest income of each month, when it comes around the same day every time. */
-    private val pay: Pair<LocalDate, Long>? = run {
+    private val seenPay: Pair<LocalDate, Long>? = run {
         val big = dated.filter { it.second.kind == Kind.INCOME && it.first >= today.minusDays(100) }.groupBy { it.first.withDayOfMonth(1) }.mapNotNull { (_, all) -> all.maxByOrNull { it.second.amount } }
         if (big.size < 2 || big.minOf { it.second.amount } * 2 < big.maxOf { it.second.amount }) return@run null
         val day = big.map { it.first.dayOfMonth }.sorted()[big.size / 2]
@@ -28,6 +29,7 @@ class Ahead(private val book: Book, private val entries: List<Entry>, private va
         val month = if (today.dayOfMonth < day && big.none { it.first.withDayOfMonth(1) == first }) first else first.plusMonths(1)
         month.withDayOfMonth(minOf(day, month.lengthOfMonth())) to big.map { it.second.amount }.sorted()[big.size / 2]
     }
+    private val pay: Pair<LocalDate, Long>? = if (said == null) seenPay else said.next(today)?.let { it to (seenPay?.second ?: income?.let { all -> if (said is Payday.Weekly) all * 12 / 52 else all } ?: 0) }
     val payday: LocalDate? = pay?.first
 
     /** What an ordinary day costs, without bills and without the odd big thing. Zero until there is a week to go by. */
@@ -46,7 +48,7 @@ class Ahead(private val book: Book, private val entries: List<Entry>, private va
     /** What is coming from tomorrow up to [until]. */
     private fun coming(until: LocalDate): List<Pair<LocalDate, Coming>> = buildList {
         bills.forEach { b -> generateSequence(b) { it.copy(next = it.following) }.dropWhile { it.next <= today }.takeWhile { it.next <= until }.forEach { add(it.next to Coming(it.name, -it.amount)) } }
-        pay?.let { (day, amount) -> if (day in today.plusDays(1)..until) add(day to Coming("Payday", amount)) }
+        pay?.let { (day, amount) -> if (amount > 0 && day in today.plusDays(1)..until) add(day to Coming("Payday", amount)) }
     }
 
     /** Four weeks further back each time: 1 ends the day before [days] begins. Empty when that is before the first day. */
@@ -96,29 +98,50 @@ class Ahead(private val book: Book, private val entries: List<Entry>, private va
     /** The first day ahead with nothing left, at this pace. */
     val empty: LocalDate? = if (summary.total <= 0) null else days.firstOrNull { it.date > today && it.total < 0 }?.date
 
-    /** Until when the money has to last: the next payday, or the end of the month when there is no regular one. */
-    val until: LocalDate = payday ?: today.withDayOfMonth(today.lengthOfMonth()).plusDays(1)
+    /** Until when the money has to last: the next payday. Without one that is known, a whole month from today: sharing it over the last days of this one would leave nothing for the next. */
+    val until: LocalDate = payday ?: today.plusDays(MONTH)
 
     /** Bills before then, and what is left for each day after them. Savings stay out of it, and it is never below zero. */
     val due: Long = coming(until.minusDays(1)).filter { it.second.amount < 0 }.sumOf { -it.second.amount }
 
     /** What bills will take out of each place before the money comes in again. */
-    val dueFrom: Map<Long, Long> = bills.groupBy { it.account }.mapValues { (_, some) -> some.sumOf { b -> generateSequence(b) { it.copy(next = it.following) }.dropWhile { it.next <= today }.takeWhile { it.next < until }.sumOf { it.amount } } }.filterValues { it > 0 }
+    val dueFrom: Map<Long, Long> = bills.groupBy { it.account }.mapValues { (_, some) -> some.sumOf { b -> generateSequence(b) { it.copy(next = it.following) }.dropWhile { it.next <= today }.takeWhile { it.next < (payday ?: today.withDayOfMonth(1).plusMonths(1)) }.sumOf { it.amount } } }.filterValues { it > 0 }
 
     /** What is in the places that everyday things are paid from. */
     val spendable: Long = book.accounts.filter { it.type.spendable }.sumOf { summary.accounts[it.id] ?: 0 }
     val nights: Long = (until.toEpochDay() - today.toEpochDay()).coerceAtLeast(1)
+    /** What comes in each month, and what of it is left for each day after the bills. Null when nobody knows what comes in. */
+    val comes: Long? = (income ?: pay?.second?.takeIf { it > 0 }?.let { if (said is Payday.Weekly) it * 52 / 12 else it })?.takeIf { it > 0 }
+    val within: Long? = comes?.let { (it - bills.sumOf { b -> b.perMonth }) / 30 }?.takeIf { it > 0 }
+    /**
+     * What there is, shared over the days it has to last. But never more than what comes in allows: with payday next week everything
+     * could be spent before it, and then the month after that would begin with nothing.
+     */
     val aDay: Long = run {
         val free = spendable - due
-        (free / nights).coerceAtLeast(0).let { if (it >= 10 * book.money.one) it / book.money.one * book.money.one else it }
+        // Not knowing how much comes on payday, it has to last a month all the same.
+        val byCash = if (comes == null) free / maxOf(nights, MONTH) else free / nights
+        minOf(byCash, within ?: byCash).coerceAtLeast(0).let { if (it >= 10 * book.money.one) it / book.money.one * book.money.one else it }
     }
 
-    /** What is left on the day before the money comes in again. */
-    val lowest: Day? = days.lastOrNull { it.date > today && it.date < until }
+    /** What the daily amount goes by: what comes in each month, the days until payday, or simply a month. */
+    enum class By { INCOME, PAYDAY, MONTH }
+    val by: By = if (within != null && within * nights < spendable - due) By.INCOME else if (payday != null && (comes != null || nights >= MONTH)) By.PAYDAY else By.MONTH
+
+    /** How many of the first seven days have gone by. After those it is known what an ordinary day costs. */
+    val learned: Int = (today.toEpochDay() - began.toEpochDay() + 1).coerceIn(0, 7).toInt()
+
+    /** What is left on the day before the money comes in again, or at the end of the month. With only a few days to go it is the end of the next one. Null while an ordinary day isn't known. */
+    val lowest: Day? = if (everyday <= 0) null else {
+        val end = today.withDayOfMonth(today.lengthOfMonth())
+        val at = payday?.minusDays(1) ?: if (end.toEpochDay() - today.toEpochDay() >= 5) end else end.plusDays(1).let { it.withDayOfMonth(it.lengthOfMonth()) }
+        Day(at, summary.total + coming(at).filter { it.second.amount < 0 }.sumOf { it.second.amount } - everyday * (at.toEpochDay() - today.toEpochDay()), 0)
+    }
 
     companion object {
         const val BACK = 27L
         const val FORWARD = 13L
+        const val MONTH = 30L
     }
 }
 

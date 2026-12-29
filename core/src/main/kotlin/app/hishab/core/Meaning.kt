@@ -49,7 +49,7 @@ internal object Meaning {
         return FloatArray(a.size) { a.points[at * a.size + it] / long }
     }
 
-    fun warmUp() { atlas; Roles.learned; Net.learned }
+    fun warmUp() { atlas; Roles.learned; Net.learned; Wants.warmUp() }
 
     /** What the word is probably for and how sure that is, or null when it isn't clear. */
     fun of(word: String, own: Map<String, Category>, enough: Double = SURE): Pair<Category, Double>? {

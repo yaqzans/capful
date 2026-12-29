@@ -62,8 +62,23 @@ class AheadTest {
     @Test fun safeToSpendLeavesBillsAndSavingsAlone() {
         val a = ahead(life, listOf(rent))
         val bank = Ledger.summarize(life, today, zone).accounts.getValue(2)
-        assertEquals((bank - 42_000) / 8 / 100 * 100, a.aDay)
+        assertTrue("there is much more", (bank - 42_000) / 8 > 30_000); assertEquals("but only what comes in, after the rent, can be spent for ever", (140_000L - 42_000) / 30 / 100 * 100, a.aDay); assertEquals(Ahead.By.INCOME, a.by)
         assertEquals(0L, ahead(life, listOf(rent.copy(amount = 9_000_000))).aDay)
+    }
+
+    /** Said once, it counts more than what was seen, and it works from the first day. */
+    @Test fun theySaidWhenTheyGetPaid() {
+        val new = listOf(Entry(Kind.OPENING, 300_000, 2, at = at(today)))
+        fun with(p: Payday?, some: List<Entry> = new, income: Long? = null) = Ahead(book, some, Ledger.summarize(some, today, zone), listOf(rent), today, zone, p, income)
+        assertEquals(LocalDate.of(2027, 1, 25), with(Payday.Monthly(25)).payday); assertEquals("nobody knows how much comes then", (300_000L - 42_000) / 30 / 100 * 100, with(Payday.Monthly(25)).aDay); assertEquals((90_000L - 42_000) / 30 / 100 * 100, with(Payday.Monthly(25), new, 90_000).aDay); assertEquals("little is left, and it has to last", (60_000L - 42_000) / 28, with(Payday.Monthly(25), listOf(Entry(Kind.OPENING, 60_000, 2, at = at(today))), 90_000).aDay)
+        assertEquals(LocalDate.of(2026, 12, 31), with(Payday.Monthly(31)).payday); assertEquals(LocalDate.of(2027, 1, 1), with(Payday.Weekly(java.time.DayOfWeek.FRIDAY)).payday)
+        assertEquals("rent is before that", (300_000L - 42_000) / 30 / 100 * 100, with(null).aDay)
+        assertEquals("they say it varies", null, with(Payday.Never, life).payday); assertEquals(LocalDate.of(2027, 1, 10), with(Payday.Monthly(10), life).payday)
+        assertEquals("Payday", with(Payday.Monthly(5), new, 90_000).days.single { it.date == LocalDate.of(2027, 1, 5) }.coming.single().name); assertTrue("nobody knows how much", with(Payday.Monthly(5)).days.none { d -> d.coming.any { it.name == "Payday" } })
+        // Three days before the end of the month it looks at the end of the next one.
+        val a = with(Payday.Never, life); assertEquals(LocalDate.of(2027, 1, 31), a.lowest!!.date); assertEquals(Ledger.summarize(life, today, zone).total - 42_000 - 34 * 1_000, a.lowest!!.total)
+        assertEquals(LocalDate.of(2027, 2, 28), Payday.Monthly(31).next(LocalDate.of(2027, 1, 31))); assertEquals(LocalDate.of(2027, 2, 28), Payday.Monthly(30).next(LocalDate.of(2027, 2, 1)))
+        for (p in listOf(Payday.Monthly(1), Payday.Monthly(31), Payday.Weekly(java.time.DayOfWeek.MONDAY), Payday.Never)) assertEquals(p, Payday.read(p.write())); assertNull(Payday.read("m99")); assertNull(Payday.read(null))
     }
 
     @Test fun anOddBigThingIsNotEveryDay() {
@@ -77,7 +92,7 @@ class AheadTest {
         assertEquals(0L, a.everyday)
         assertEquals(1 + Ahead.FORWARD.toInt(), a.days.size)
         assertTrue(a.days.all { it.total == 5_000L })
-        assertEquals(LocalDate.of(2027, 1, 1), a.until)
+        assertEquals("a whole month, not the three days that are left of this one", LocalDate.of(2027, 1, 27), a.until); assertEquals("5,000 over thirty days", 166L, a.aDay); assertNull("nothing is made up", a.lowest); assertEquals(1, a.learned)
         assertTrue(ahead(emptyList()).days.isNotEmpty())
     }
 

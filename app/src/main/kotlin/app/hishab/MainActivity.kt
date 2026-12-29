@@ -110,8 +110,11 @@ data class HomeState(
     /** The days behind and ahead, for the graph that can be dragged. */
     /** What each place went through lately. */
     val placeMonths by lazy { app.hishab.core.PlaceMonth.of(entries, book.accounts, summary.accounts, today, zone) }
-    val ahead by lazy { Ahead(book, entries, summary, bills, today, zone) }
+    val ahead by lazy { Ahead(book, entries, summary, bills, today, zone, settings.paid, settings.income) }
     val budget by lazy { app.hishab.core.Budget(book, entries, bills, months, today, zone, settings.keep, settings.income, settings::limit) }
+
+    /** Advice, orders and things to remember. */
+    val wise by lazy { app.hishab.core.Wise(book, entries, summary, today, zone, bills, ahead, budget, settings.goals, settings.memos) }
 
     val goals get() = settings.goals
 
@@ -210,8 +213,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app), Actions {
     val week = MutableStateFlow(false)
 
     fun shared(text: String) = change {
-        val added = store.addMessage(text)
-        if (added != null) told(added) else typed.value = text.take(200)
+        val heard = store.hear(text, source = "shared")
+        if (heard == null) typed.value = text.take(200) else told(listOf(heard.entry), if (heard.added) null else "This one was written down already.")
     }
 
     fun setUp(setup: Setup) = change { store.setUp(setup) }
@@ -225,7 +228,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app), Actions {
     private fun putAwayLater() {
         putAway?.cancel()
         val shown = store.chat.reply.value ?: return
-        if (shown.ask != null || shown.who?.settled == false || shown.who?.new == true) return
+        if (shown.ask != null || shown.who?.settled == false || shown.who?.new == true || shown.twin != null || shown.choices.isNotEmpty()) return
         putAway = viewModelScope.launch {
             delay(if (shown.byHand) 7_000 else if (shown.tone == Reply.Tone.DONE) 20_000 else 12_000)
             if (store.chat.reply.value == shown) store.chat.close()

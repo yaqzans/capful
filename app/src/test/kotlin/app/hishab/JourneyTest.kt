@@ -120,7 +120,7 @@ class JourneyTest : Screens() {
     /** What someone wants to know next is one touch away, or simply there. */
     @Test fun thingsWorthKnowing() {
         usualLife(); show()
-        tap("Safe to spend"); need("In the places you pay from"); picture("know-safe"); tapLast("Today"); need("ordinary day"); picture("know-today")
+        tap("You can spend"); need("Comes in each month"); picture("know-safe"); tapLast("Spent"); need("ordinary day"); picture("know-today")
         write("coffee 4.50"); need("Leaves"); picture("know-leaves"); press("Save"); say("coffee 4.50"); say("coffee 4.50"); need("coffee this week"); picture("know-third")
         say("sam paid me back 40"); need("all square"); press("Close")
         history(); tap("Coffee"); need("Bought"); picture("know-entry"); press("Back")
@@ -289,7 +289,7 @@ class JourneyTest : Screens() {
     /** Somebody new sees every feature once, and never again unless they ask for it. */
     @Test fun theTour() {
         life(opening, settings = mapOf(Store.NO to "")); show()
-        for (n in 1..6) { need(listOf("Say what you spent", "Or tap it in", "Every day of the month", "Where it went", "Where it is, and who has it", "It looks after itself")[n - 1]); picture("0-tour-$n"); tapLast(if (n < 6) "Next" else "Start") }
+        for (n in 1..7) { need(listOf("Say what you spent", "Or tap it in", "Every day of the month", "How far your money goes", "Where it went", "Where it is, and who has it", "It looks after itself")[n - 1]); picture("0-tour-$n"); tapLast(if (n < 7) "Next" else "Start") }
         need("You have"); assertTrue("tour" in state().settings.no); assertEquals("nothing is written down by it", opening.size, state().entries.size)
     }
 
@@ -582,7 +582,7 @@ class JourneyTest : Screens() {
         tap("Use this budget"); need("Section by section"); picture("budget")
         val b = state().budget; assertTrue("${b.keep}", b.keep!! > 0); assertEquals(b.easy, b.keep!!)
         compose.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performTouchInput { down(center); repeat(12) { moveBy(Offset(0f, -40f)); advanceEventTime(20) }; up() }; settle(); picture("budget-more")
-        press("Back"); need("Your budget"); picture("budget-home"); tap("Safe to spend"); picture("budget-safe")
+        press("Back"); need("Your budget"); picture("budget-home"); tap("You can spend"); picture("budget-safe")
         say("lunch 9"); need("for food"); picture("budget-receipt")
         say("how is my budget"); need("left this month"); say("how much is left for food?"); need("left for food this month"); picture("budget-asked")
         say("i want to save 100 a month"); need("a month. You can spend"); assertEquals(10_000L, state().settings.keep); picture("budget-said")
@@ -637,14 +637,14 @@ class JourneyTest : Screens() {
     /** A section that isn't there yet is there once it is used, and things like it follow. */
     @Test fun aSectionThatIsNotThereYet() {
         usualLife(); show()
-        say("toner 12 under skincare"); need("Skincare is a new section"); picture("section-by-typing"); assertEquals("Skincare", latest().single().category?.label)
+        say("toner 12 under skincare"); settle(); settle(); need("Skincare is a new section"); picture("section-by-typing"); assertEquals("Skincare", latest().single().category?.label)
         say("retinol serum 20"); assertEquals("Skincare", latest().single().category?.label); say("shoes 40"); assertEquals("Shopping", latest().single().category?.label)
         say("undo"); say("lunch 9"); assertEquals("Food", latest().single().category?.label)
     }
 
     /** What keeps coming gets asked about, once. */
     @Test fun aSectionThatWouldHelp() {
-        life(opening + listOf("moisturizer", "face wash", "sunscreen", "toner", "lip balm").mapIndexed { i, n -> Entry(Kind.EXPENSE, 1_200, 1, category = Category.SHOPPING, note = n, at = ago(i * 5 + 1)) }, settings = mapOf(Store.NO to "tour|tip.home|tip.ask|tip.money|tip.wheel|peek.settings|budget|owes|drive|count")); show()
+        life(opening + listOf("moisturizer", "face wash", "sunscreen", "toner", "lip balm").mapIndexed { i, n -> Entry(Kind.EXPENSE, 1_200, 1, category = Category.SHOPPING, note = n, at = ago(i * 5 + 1)) }, settings = mapOf(Settings.PAID to "no", Store.NO to "tour|tip.home|tip.ask|tip.money|tip.wheel|peek.settings|budget|owes|drive|count")); show()
         need("A section for skincare?"); picture("section-idea"); tapLast("Yes"); assertEquals(5, state().entries.count { it.category?.label == "Skincare" }); assertFalse(there("A section for skincare?"))
     }
 

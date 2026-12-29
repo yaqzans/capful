@@ -3,6 +3,7 @@
 `core/src/main/resources/words.txt` tells the app what everyday words and shops are for. It was made from:
 
 - **GloVe** word meanings (Pennington, Socher and Manning, Stanford), public domain (PDDL).
+- **all-MiniLM-L6-v2** (sentence-transformers), Apache License 2.0. Only its table of words, made smaller (`tools/words/intents/export.py`), so the file was changed.
 - **WordNet 3.0** (Princeton University), WordNet licence. Copyright 2006 by Princeton University. All rights reserved.
 - **Name Suggestion Index** (the OpenStreetMap community), BSD 3-Clause licence.
 

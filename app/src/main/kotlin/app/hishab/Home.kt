@@ -61,7 +61,7 @@ internal fun HomeTab(state: HomeState, reply: Reply?, actions: Actions, typed: S
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
             val on = state.settings.layout.filter { it.on }.map { it.block }
             item("top") { MonthTop(state, Block.LINE in on, { actions.set(Settings.HIDDEN, if (state.settings.hidden) "no" else "yes") }) { open(Over.Settings) } }
-            if (state.entries.any { it.spending > 0 }) item("glance") { Glance(state) }
+            if (state.entries.any { it.spending > 0 }) item("glance") { Glance(state) { open(Over.Payday) } }
             if (state.entries.any { it.spending > 0 }) item("tip") { Tip(state, actions, "home", "Drag the handle on the graph to see any day, back or ahead.") }
             // Later, when there is something to ask about.
             item("tip.ask") { if ("tip.home" in state.settings.no && state.entries.size > 14) Tip(state, actions, "ask", "You can ask, too: “how much on food last week?” Just type it.", R.drawable.ic_ask) }
@@ -134,6 +134,14 @@ private fun TheOneNotice(state: HomeState, actions: Actions, open: (Over) -> Uni
         }
         state.trials.any { it.ends <= state.today.plusDays(1) } -> TrialNotice(state, state.trials.first(), actions, open)
         state.payday != null -> PaydayNotice(state, actions)
+        // Asked once. Everything that says how long the money lasts goes by it.
+        state.settings.paid == null && state.ahead.payday == null && "paid" !in state.settings.no && state.entries.any { it.kind == Kind.EXPENSE } ->
+            Notice(R.drawable.ic_day, "When do you get paid?", detail = "Then I can say how much you can spend a day until it comes.") {
+                Chips(Modifier.padding(start = 34.dp, top = 10.dp)) {
+                    Small("Pick the day", true) { open(Over.Payday) }
+                    Small("It varies") { actions.set(Settings.PAID, app.hishab.core.Payday.Never.write()) }
+                }
+            }
         slow != null -> Notice(R.drawable.ic_people, "${slow.first} usually pays back sooner", detail = if (state.settings.hidden) "It has been longer than usual." else "${money.format(slow.second)} is still open, longer than usual.") {
             Chips(Modifier.padding(start = 34.dp, top = 10.dp)) {
                 Small("Have a look", true) { open(Over.Person(slow.first)) }

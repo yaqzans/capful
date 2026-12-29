@@ -31,6 +31,7 @@ import app.hishab.core.Ledger
 import app.hishab.core.MessageReader
 import app.hishab.core.Money
 import app.hishab.core.Telling
+import app.hishab.core.Twice
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 
 @Entity(tableName = "entries")
 data class EntryRow(
@@ -390,14 +392,45 @@ class Store(private val database: HishabDatabase, private val now: () -> Long = 
         Ledger.giveUp(state.first()?.entries.orEmpty(), person)?.let { add(listOf(it)) }
     }
 
-    /** Null when it is not about money moving, or was already written down in the last half hour. */
-    suspend fun addMessage(text: String, sender: String = ""): List<Entry>? {
+    /** What came of a message: written down, or the same payment as [entry] and then [added] is false. [was] is how that looked before, [new] what the message said. */
+    class Heard(val entry: Entry, val added: Boolean, val certain: Boolean, val was: Entry, val new: Entry)
+
+    // A text and its notification come in the same second. One after the other, or neither would know of the other one.
+    private val listening = kotlinx.coroutines.sync.Mutex()
+
+    /** Null when it is not about money moving. */
+    suspend fun hear(text: String, sender: String = "", source: String = "sms:${sender.trim().lowercase()}"): Heard? = listening.withLock {
         val state = state.first() ?: return null
         val read = state.reader.read(text, sender) ?: return null
-        val since = now() - 30L * 60 * 1000
-        val before = state.entries.filter { it.at >= since }.map { it.movements.filterValues { v -> v != 0L } }
-        return if (read.entry.movements in before) null else add(listOf(read.entry))
+        val (ref, mark) = Twice.reference(text) to Twice.mark(text)
+        val seen = Twice.read(setting(Settings.SEEN)); val at = now()
+        fun own(words: String): Boolean = words.isBlank() || state.book.accounts.any { it.type != AccountType.CASH && words.contains(it.name, true) } || app.hishab.core.Parser.isMoneyPlace(words)
+        suspend fun remember(entry: Long) = set(Settings.SEEN, Twice.write(seen + Twice.Seen(at, source, ref, mark, entry, read.moved, read.balance, read.sure), at))
+        when (val v = Twice.judge(read, source, ref, mark, at, state.entries, seen, ::own)) {
+            Twice.Verdict.New -> add(listOf(read.entry)).single().let { remember(it.id); Heard(it, true, true, it, it) }
+            is Twice.Verdict.Same -> {
+                val was = state.entries.find { it.id == v.entry } ?: return null
+                v.better?.let { dao.put(listOf(it.toRow())) }
+                remember(v.entry)
+                Heard(v.better ?: was, false, v.certain, was, read.entry.copy(at = at))
+            }
+        }
     }
+
+    /** It was two payments after all: the first as it was, and the other one next to it. */
+    suspend fun two(was: Entry, new: Entry): List<Entry> {
+        if (state.first()?.entries?.any { it.id == was.id } == true) dao.put(listOf(was.toRow()))
+        return add(listOf(new))
+    }
+
+    /** A message told about this before it was typed. */
+    suspend fun toldBefore(typed: Entry): Entry? = Twice.toldBefore(typed, state.first()?.entries.orEmpty(), Twice.read(setting(Settings.SEEN)), now())
+
+    /** [typed] is the payment that was there already, and is now called [one]. */
+    suspend fun once(typed: Entry, one: Entry) = database.withTransaction { dao.delete(listOf(typed.id)); dao.put(listOf(one.toRow())) }
+
+    /** Null when it is not about money moving, or was already written down. */
+    suspend fun addMessage(text: String, sender: String = ""): List<Entry>? = hear(text, sender, if (sender.isEmpty()) "shared" else "sms:${sender.trim().lowercase()}")?.takeIf { it.added }?.let { listOf(it.entry) }
 
     /** Changes an entry and remembers the correction for the next time these words are used. */
     suspend fun fix(old: Entry, new: Entry) {

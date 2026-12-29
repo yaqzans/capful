@@ -1833,6 +1833,8 @@ class Parser(
         /** Reads the word lists ahead of time. Takes a moment, so not on the main thread. */
         fun warmUp() = Words.warmUp()
 
+        /** "bKash", "City Bank", "add money": a place for money, and no shop or friend. */
+        fun isMoneyPlace(words: String): Boolean = placeNamed(words) != null || Regex("\\b(?:bank|wallet|card|visa|mastercard|add(?:ed)? money|own account|transfer|a/?c|account)\\b", RegexOption.IGNORE_CASE).containsMatchIn(words)
         internal fun placeNamed(name: String): ParseResult.NewPlace? = PLACE_NAMES.entries.firstOrNull { (k, _) -> k in name.lowercase() }?.value
         internal val PLACE_NAMES: Map<String, ParseResult.NewPlace> =
             ("bKash,Nagad,PhonePe,GPay,Google Pay,Paytm,Easypaisa,JazzCash,eSewa,Khalti,GCash,GoPay,GrabPay,PayLah,TrueMoney,ZaloPay,Alipay,WeChat Pay,KakaoPay,Naver Pay,PayPay,Suica,MPesa,Airtel Money,MTN MoMo,OPay,PalmPay,SnapScan,Vodafone Cash," +

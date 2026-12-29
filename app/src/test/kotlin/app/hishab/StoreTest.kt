@@ -24,6 +24,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.launch
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -421,6 +422,30 @@ class StoreTest {
         assertEquals(16_500L, balance("PayPal")) // the same one again
         save("bus 3 paypal")
         assertNull(store.addMessage("Paid $3.00 to METRO", "PayPal")) // already written down by hand
+    }
+
+    /** Both permissions given: the text, its notification and the app of the bank, all in the same second. */
+    @Test fun oneMessageFromAllSides() = ready {
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS, android.Manifest.permission.RECEIVE_SMS)
+        store.set(Settings.MESSAGES, "yes"); store.set(Settings.NOTES, "yes")
+        val text = "Payment of $35.00 to STARBUCKS successful. Balance $165.00"; val before = state().entries.size
+        val all = listOf<suspend () -> Unit>({ MessageReceiver.take(app, store, "PayPal", text) }, { PaymentNotes.take(app, store, "PayPal", text, "sms:paypal") }, { PaymentNotes.take(app, store, "PayPal Payment", "You paid $35.00 to STARBUCKS, payment successful", "app:com.paypal") })
+        kotlinx.coroutines.coroutineScope { all.forEach { launch(kotlinx.coroutines.Dispatchers.IO) { it() } } }
+        assertEquals(before + 1, state().entries.size); assertEquals(16_500L, balance("PayPal"))
+        // It says that it was told twice, and one press makes it two after all.
+        val note = shadowOf(app.getSystemService<NotificationManager>()).allNotifications.single { it.extras.getString("android.title") == "Counted once" }
+        assertEquals("It was two", note.actions.single().title.toString())
+        QuickEntry.handle(app, store, shadowOf(note.actions.single().actionIntent).savedIntent); assertEquals(before + 2, state().entries.size); assertEquals(13_000L, balance("PayPal"))
+        // Not a word of any message is kept.
+        assertTrue(store.setting(Settings.SEEN)!!.let { "STARBUCKS" !in it && it.isNotEmpty() }); assertTrue("STARBUCKS" !in store.setting(Settings.SEEN)!!.uppercase()); assertTrue(Settings.SEEN !in store.export()!!)
+    }
+
+    /** Told by the bank, and then typed as well. */
+    @Test fun typedAfterTheMessage() = ready {
+        store.set(Settings.MESSAGES, "yes"); MessageReceiver.take(app, store, "PayPal", "Payment of $12.00 to STARBUCKS successful. Balance $188.00"); val before = state().entries.size
+        val asked = store.chat.say("lunch 12")!!; assertEquals("Starbucks", asked.twin!!.note)
+        val one = store.chat.say("count it once")!!; assertEquals(before, state().entries.size); assertEquals("lunch", one.entries.single().note); assertEquals(18_800L, balance("PayPal"))
+        assertEquals(null, store.chat.say("lunch 13")!!.twin)
     }
 
     @Test fun oneTapButtons() = ready {

@@ -33,7 +33,7 @@ internal suspend fun Store.does(c: Command, state: HomeState): Did {
     return when (c) {
         is Command.Open -> when (c.page) {
             Command.Page.SETTINGS -> opens(Over.Settings, "Settings"); Command.Page.BUDGET -> opens(Over.Budget, "Your budget"); Command.Page.BILLS -> opens(Over.Bills, "Monthly bills"); Command.Page.SECTIONS -> opens(Over.Sections, "Sections")
-            Command.Page.BACKUP -> opens(Over.Backup, "Backup"); Command.Page.LOCK -> opens(Over.Lock, "Lock Capful"); Command.Page.HOME_SCREEN -> opens(Over.Arrange, "Your home screen"); Command.Page.CURRENCY -> opens(Over.Currency, "Currency"); Command.Page.GUIDE -> opens(Over.Guide, "How it works")
+            Command.Page.BACKUP -> opens(Over.Backup, "Backup"); Command.Page.LOCK -> opens(Over.Lock, "Lock Capful"); Command.Page.PAYDAY -> opens(Over.Payday, "Your payday"); Command.Page.HOME_SCREEN -> opens(Over.Arrange, "Your home screen"); Command.Page.CURRENCY -> opens(Over.Currency, "Currency"); Command.Page.GUIDE -> opens(Over.Guide, "How it works")
             Command.Page.TOUR -> opens(Over.Tour, "The tour"); Command.Page.HISTORY -> opens(Over.History, "Everything you wrote down"); Command.Page.WEEK -> opens(Over.Week, "Your week"); Command.Page.MOVE -> opens(Over.Move(), "Move money")
             Command.Page.NUMBER_PAD -> opens(Over.New(), "The number pad"); Command.Page.RULES -> opens(Over.Rules, "What you pay with"); Command.Page.NEW_PLACE -> opens(Over.NewPlace, "A new place"); Command.Page.NEW_POT -> opens(Over.NewPot, "Money for others")
             Command.Page.MONEY -> Did("Your money", tab = Tab.MONEY); Command.Page.INSIGHTS -> Did("Insights", tab = Tab.INSIGHTS); Command.Page.HOME -> Did("Home", tab = Tab.HOME)
@@ -80,6 +80,7 @@ internal suspend fun Store.does(c: Command, state: HomeState): Did {
         is Command.Limit -> put(if (c.amount == null) "No limit for ${c.kind.label.lowercase()} any more" else "${c.kind.label}: at most ${f(c.amount ?: 0)} a month. ${f(state.months.lastOrNull()?.kinds?.find { it.first == c.kind }?.second ?: 0)} is gone this month.", Settings.limitKey(c.kind) to c.amount?.toString())
         Command.StopBudget -> put("No budget any more. What you save for is still there.", Settings.KEEP to null)
         is Command.Income -> put("${f(c.amount)} a month comes in. The budget goes by that.", Settings.INCOME to c.amount.toString())
+        is Command.PaidOn -> put(if (c.day == app.hishab.core.Payday.Never) "Okay, it varies. What you have is shared over thirty days." else "You get paid ${c.day.label}. Next on ${state.sayDay(c.day.next(state.today)!!)}.", Settings.PAID to c.day.write())
         is Command.RenameSection -> { changeSection(c.kind, c.name, c.kind.sign ?: "tag", state.book.sections.find { it.kind == c.kind }?.words.orEmpty()); Did("${c.kind.label} is called ${c.name} now", back = { fresh().book.kindNamed(c.name)?.let { changeSection(it, c.kind.label, c.kind.sign ?: "tag", state.book.sections.find { s -> s.kind == c.kind }?.words.orEmpty()) } }) }
         is Command.RemoveSection -> {
             val had = state.entries.filter { it.category == c.kind }; val words = state.book.sections.find { it.kind == c.kind }?.words.orEmpty()

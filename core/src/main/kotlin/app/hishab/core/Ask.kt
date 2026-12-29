@@ -128,7 +128,7 @@ class Ask(private val book: Book, private val entries: List<Entry>, private val 
             val then = summary.total - entries.filter { day(it) > to }.sumOf { it.totalChange }
             return if (place != null) "You had ${f((summary.accounts[place.id] ?: 0) - entries.filter { day(it) > to }.sumOf { it.movements[place.id] ?: 0 })} in ${place.name} ${end(to)}" else "You had ${f(then)} ${end(to)}"
         }
-        if ((has("left balance") || Regex(" (?:do|did) i have | have i got | i have ").containsMatchIn(line) && !has("times many often") || HOLDS.containsMatchIn(line)) && !has("spend spent buy bought pay paid saved")) {
+        if ((has("left balance") || Regex(" (?:do|did) i have | have i got | i have ").containsMatchIn(line) && !has("times many often") || HOLDS.containsMatchIn(line) && !Regex(" total (?:for|on|of) ").containsMatchIn(line)) && !has("spend spent buy bought pay paid saved")) {
             if (place != null) return "${f(summary.accounts[place.id] ?: 0)} in ${place.name}"
             if (!has("where")) return "You have ${f(summary.total)}"
         }

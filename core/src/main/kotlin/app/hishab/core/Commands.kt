@@ -24,6 +24,7 @@ sealed interface Command {
     data class Limit(val kind: Category, val amount: Long?) : Command
     data object StopBudget : Command
     data class Income(val amount: Long) : Command
+    data class PaidOn(val day: Payday) : Command
     data class RenamePerson(val person: String, val name: String) : Command
     data class RenameSection(val kind: Category, val name: String) : Command
     data class RemoveSection(val kind: Category) : Command
@@ -34,7 +35,7 @@ sealed interface Command {
     data class AddPerson(val name: String) : Command
     data class Find(val text: String) : Command
 
-    enum class Page { SETTINGS, BUDGET, BILLS, SECTIONS, BACKUP, HOME_SCREEN, CURRENCY, GUIDE, TOUR, HISTORY, WEEK, MONEY, INSIGHTS, HOME, MOVE, NUMBER_PAD, PLACE, PERSON, POT, GOAL, RULES, NEW_PLACE, NEW_POT, SECTION, LOCK }
+    enum class Page { SETTINGS, BUDGET, BILLS, SECTIONS, BACKUP, HOME_SCREEN, CURRENCY, GUIDE, TOUR, HISTORY, WEEK, MONEY, INSIGHTS, HOME, MOVE, NUMBER_PAD, PLACE, PERSON, POT, GOAL, RULES, NEW_PLACE, NEW_POT, SECTION, LOCK, PAYDAY }
     enum class Switch { SOUND, HIDDEN, WEEKLY, MESSAGES }
 }
 
@@ -81,6 +82,7 @@ class Commands(private val book: Book, private val bills: List<Bill>, private va
         on("(?:$DROP|no|lift)(?: the| my)? (?:limit|cap|budget) (?:for|on|of) (.+)|(?:$DROP)(?: the| my)? (.+?) (?:limit|cap|budget)") { g -> book.kindNamed(clean(g[1] + g[2]))?.let { Command.Limit(it, null) } }
         on("(?:stop|end|quit|turn off|$DROP)(?: using)?(?: the| my)? budget(?:ing)?") { Command.StopBudget }
         on("(?:i (?:earn|make|get|bring home)|my (?:income|salary|pay|wage) is|income is|salary is|set (?:my )?(?:income|salary) to) (?:about |around )?$N(?: (?:a|per|each|every) month| monthly)?") { g -> if (Regex("month|income|salary|pay is|wage", I).containsMatchIn(g[0])) sum(g[1])?.let(Command::Income) else null }
+        on(".*\\b(?:paid|payday|pay day|pay|salary|paycheck|paycheque|wages?|income)\\b.*") { g -> Payday.said(g[0])?.let(Command::PaidOn) }
         // ---- people
         on("(.+?) (?:will|is going to|is gonna|has to|should|promised to|said (?:he|she|they)(?:'ll| will| would)) (?:pay|return|give)(?: (?:me|it|back|the money|everything))+ (?:by|on|before|in|next|this|at) (.+)|(.+?) pays (?:me )?back (?:by|on|before|in|next) (.+)") { g -> person(g[1] + g[3])?.let { p -> Later.read(g[2] + g[4], today)?.let { Command.Due(p, it) } } }
         on("(?:remind me(?: about| of| that)?|ask) (.+?)(?:'s (?:debt|loan|money))?(?: owes me)? (?:on|by|in|next|at)(?: the)? (.+)") { g -> person(g[1])?.let { p -> Later.read(g[2], today)?.let { Command.Due(p, it) } } }
@@ -147,6 +149,7 @@ class Commands(private val book: Book, private val bills: List<Bill>, private va
             Command.Page.BUDGET to setOf("budget", "budgets", "budget plan", "goals", "goal", "savings goals", "saving goals", "what i can spend", "what i'm saving for", "limits", "spending limits"),
             Command.Page.BILLS to setOf("bills", "bill", "monthly bills", "subscriptions", "recurring bills", "recurring payments", "free trials", "trials"), Command.Page.SECTIONS to setOf("sections", "section", "categories", "category", "kinds"),
             Command.Page.BACKUP to setOf("backup", "backups", "back up", "google drive", "drive", "export", "spreadsheet"), Command.Page.HOME_SCREEN to setOf("home screen", "home screen layout", "layout", "what's on the home screen", "widgets", "blocks"),
+            Command.Page.PAYDAY to setOf("payday", "pay day", "my payday", "when i get paid", "salary day"),
             Command.Page.LOCK to setOf("lock", "app lock", "password", "passcode", "pin", "fingerprint", "security", "privacy", "privacy settings"),
             Command.Page.CURRENCY to setOf("currency", "currencies", "money symbol"), Command.Page.GUIDE to setOf("help", "guide", "how it works", "how this works", "instructions", "manual", "tips", "features"), Command.Page.TOUR to setOf("tour", "the tour", "tutorial", "introduction", "intro"),
             Command.Page.HISTORY to setOf("history", "everything", "entries", "transactions", "past", "expenses", "spending", "all entries", "log", "records", "list", "latest"), Command.Page.WEEK to setOf("week", "weekly report", "report", "this week", "week report"),

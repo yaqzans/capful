@@ -52,6 +52,10 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
     /** What is being saved for, and what is free until a day. */
     val goals: List<app.hishab.core.Goal> = app.hishab.core.Goal.read(values[GOALS])
     val trials: List<app.hishab.core.Trial> = app.hishab.core.Trial.read(values[TRIALS]).sortedBy { it.ends }
+    /** What they asked to remember. */
+    val memos: List<app.hishab.core.Memo> by lazy { app.hishab.core.Memo.read(values[MEMOS]) }
+    /** When they get paid, once they said it. */
+    val paid: app.hishab.core.Payday? = app.hishab.core.Payday.read(values[PAID])
     val income: Long? = values[INCOME]?.toLongOrNull()?.takeIf { it > 0 }
 
     /** The file backups go to, the last time that worked, and since when it has not. */
@@ -76,6 +80,8 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
         const val LIMIT = "limit."
         const val KEEP = "budget.keep"
         const val INCOME = "budget.income"
+        const val PAID = "payday"
+        const val MEMOS = "memos"
         const val GOALS = "goals"
         const val TRIALS = "trials"
         const val DAY = "theme.day"
@@ -93,6 +99,9 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
         const val WEEKLY = "weekly"
         const val MESSAGES = Store.PHONE_ONLY + "messages"
         const val NOTES = Store.PHONE_ONLY + "notes"
+
+        /** Which payments were told about, and by whom. Never the words of a message. */
+        const val SEEN = Store.PHONE_ONLY + "seen"
         const val BACKUP_TO = Store.PHONE_ONLY + "backup"
         const val DRIVE_ACCOUNT = Store.PHONE_ONLY + "drive"
         const val DRIVE_ASKS = Store.PHONE_ONLY + "driveAsks"

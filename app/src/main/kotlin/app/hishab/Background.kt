@@ -371,12 +371,14 @@ class MessageReceiver : BroadcastReceiver() {
             write(context, store, sender, text)
         }
 
-        /** Writes it down and says so. The same payment as a text and as a notification is one payment. */
-        suspend fun write(context: Context, store: Store, sender: String, text: String) {
+        /** Writes it down and says so. When it was the same payment as one that is there, it says that too, unless nothing else is possible. */
+        suspend fun write(context: Context, store: Store, sender: String, text: String, source: String = "sms:${sender.trim().lowercase()}") {
             val state = store.state.first() ?: return
-            val added = store.addMessage(text, sender) ?: return
-            val e = added.first()
-            Reminders.show(context, 4000 + (e.id % 1000).toInt(), "Added from a message", e.describe(state.book), added.map { it.id })
+            val h = store.hear(text, sender, source) ?: return
+            val id = 4000 + (h.entry.id % 1000).toInt()
+            if (h.added) Reminders.show(context, id, "Added from a message", h.entry.describe(state.book), listOf(h.entry.id))
+            else if (!h.certain) Reminders.show(context, id, "Counted once", "${h.entry.describe(state.book)}. You were told about it twice.", answers = listOf("It was two" to QuickEntry.answering(context, QuickEntry.TWO, app.hishab.core.Twice.pack(h.was) + " " + app.hishab.core.Twice.pack(h.new), id)))
+            else return
             Reminders.payday(context, store)
             QuickEntry.showIdle(context, store)
             HomeWidget.refresh(context, store)

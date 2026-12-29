@@ -37,6 +37,11 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
             line(R.drawable.ic_pencil, "Something is wrong", "Touch any line to change it, or say “no, it was 6”.")
             line(R.drawable.ic_trash, "Remove or repeat", "In History, slide a line left to remove it and right to do it again.", last = true)
         }
+        Section("Payments that write themselves down") {
+            line(R.drawable.ic_message, "From texts and notifications", "Turn them on in Settings, under “On and off”. Only banks and wallets are read, never your chats.")
+            line(R.drawable.ic_check, "Counted once", "Your bank texts and its app shows it too: that's one payment. When I'm not sure I tell you, and you can press “It was two”.")
+            line(R.drawable.ic_swap, "Bank to wallet", "Money you send to your own wallet is moved, not spent.", last = true)
+        }
         // Whatever can be touched can be typed as well.
         Section("Everything works by typing") {
             line(R.drawable.ic_search, "Go anywhere", "“Open my budget”, “show Sam”, “find pizza”.")
@@ -46,6 +51,13 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
             line(R.drawable.ic_tune, "How it looks", "“Dark mode”, “use Dusk”, “bigger text”, “hide my money”.")
             line(R.drawable.ic_restore, "Take it back", "Say “undo”, whatever it was.", last = true)
         }
+        Section("The three numbers on the first page") {
+            line(R.drawable.ic_wallet, "You can spend", "What is in the places you pay from, less your bills, shared over the days until payday. Without a payday it's shared over thirty days. Savings stay out of it.")
+            line(R.drawable.ic_bars, "Left", "About what you'll still have on the day before payday, or at month end, if you spend like you usually do. It needs a week to learn that.")
+            line(R.drawable.ic_shopping, "Spent", "What has gone today.")
+            line(R.drawable.ic_day, "When you get paid", "Settings, Payday. Or say “I get paid on the 25th”, “every Friday” or “my pay varies”.")
+            line(R.drawable.ic_ask, "Where does it come from?", "Touch any of the three and it shows you the sum.", last = true)
+        }
         Section("Looking at your money") {
             line(R.drawable.ic_home, "Any day", "Drag the handle on the first page, back or ahead.")
             line(R.drawable.ic_bars, "What it went on", "Flick the wheel on Insights, or touch a part of it.")
@@ -54,6 +66,13 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
             line(R.drawable.ic_own_gift, "Free trials", "“Netflix trial ends Friday”. It tells you the day before.")
             line(R.drawable.ic_day, "Your week", "A report on Insights, and as a notification on the day you pick.")
             line(R.drawable.ic_search, "Find something", "“coffee last week” in History.", last = true)
+        }
+        Section("Good advice") {
+            line(R.drawable.ic_shopping, "Is it okay?", "“Can I spend 200 and still have 1000 on Sunday?” It counts your bills and what you usually spend.")
+            line(R.drawable.ic_day, "What's coming", "“How long will my money last?”, “how much will I have on Friday?”")
+            line(R.drawable.ic_savings, "Saving", "“How much do I save in a week?”, “how can I save more?”, “what if I stop buying coffee?”")
+            line(R.drawable.ic_note, "Things to remember", "“Remember the door code is 5512”. Ask for it later in any words.")
+            line(R.drawable.ic_wallet, "When something goes wrong", "“I lost my wallet”, “my cash is gone”, “move everything from Bank to Savings”.", last = true)
         }
         Section("Asking it") {
             line(R.drawable.ic_ask, "Type a question", "“Who owes me?”, “when did I last pay rent?”, “biggest thing this month?”")
@@ -66,6 +85,8 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
             line(R.drawable.ic_lock, "Held for others", "Money that isn't yours. It can move to another one, or to a place of your own.")
             line(R.drawable.ic_pencil, "The amount is wrong", "Touch the block, then “Fix the amount”.")
             line(R.drawable.ic_people, "Lend, borrow, settle", "On Money, under “Between you and people”.")
+            line(R.drawable.ic_lend, "Borrowed for something", "“Borrowed 30 from Sam for a cake” counts as food now, and leaves your total when you pay Sam back.")
+            line(R.drawable.ic_swap, "From one to another", "“Took 10 from Maya to pay Leo”: you owe Maya more and Leo less.")
             line(R.drawable.ic_person_add, "Two with one name", "Say “took 20 from another John”, or press “Another John” after saving.", last = true)
         }
         Section("Making it yours") {

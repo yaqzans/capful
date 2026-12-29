@@ -82,11 +82,13 @@ internal fun SettingsScreen(state: HomeState, actions: Actions, open: (Over) -> 
             Card {
             Item({ Tile(R.drawable.ic_wallet, nth = 0) }, "What you pay with", state.usually(), arrow = true, onClick = { open(Over.Rules) })
             Item({ Tile(R.drawable.ic_savings, nth = 6) }, "Budget", state.settings.keep?.let { if (s.hidden) "On" else "Keeping ${state.book.money.format(it)} a month" } ?: "Pick how much to keep, the rest is worked out", arrow = true, onClick = { open(Over.Budget) })
+            Item({ Tile(R.drawable.ic_day, nth = 9) }, "Payday", s.paid?.label?.replaceFirstChar(Char::uppercase) ?: state.ahead.payday?.let { "Seen by itself, next on ${state.sayDay(it)}" } ?: "When you get paid", arrow = true, onClick = { open(Over.Payday) })
             Item({ Tile(R.drawable.ic_repeat, nth = 1) }, "Monthly bills", if (monthly > 0) "${state.book.money.format(monthly)} a month" else "Rent, Netflix, phone", arrow = true, onClick = { open(Over.Bills) })
             Item({ Tile(R.drawable.ic_own_tag, nth = 2) }, "Sections", state.book.kinds.let { k -> k.take(4).joinToString(", ") { it.label } + if (k.size > 4) " and ${k.size - 4} more" else "" }, arrow = true, onClick = { open(Over.Sections) })
             Item({ Tile(R.drawable.ic_list, nth = 3) }, "Home screen", "What is on it, and where", arrow = true, onClick = { open(Over.Arrange) })
             Item({ Tile(R.drawable.ic_cloud, nth = 4) }, "Backup", state.backedUp(), arrow = true, onClick = { open(Over.Backup) })
             Item({ Coin(state.book.money) }, "Currency", Currencies.name(state.book.money.code, Locale.getDefault()), arrow = true, onClick = { open(Over.Currency) })
+                Item({ Tile(R.drawable.ic_note, nth = 8) }, "What I remember", if (s.memos.isEmpty()) "“Remember the door code is 5512”" else "${s.memos.size} ${if (s.memos.size == 1) "thing" else "things"}", arrow = true, onClick = { open(Over.Memos) })
                 Item({ Tile(R.drawable.ic_bulb, nth = 5) }, "How it works", "Everything you can do, and where", arrow = true, last = true, onClick = { open(Over.Guide) })
             }
             Section("Size") {

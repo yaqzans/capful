@@ -1,0 +1,28 @@
+afford: would 250 for headphones be alright | can i get myself a watch for 180 | is there room for a 70 dinner | thinking about a 2000 sofa, good idea? | ok to pay 45 for a haircut | could i treat my family to a 120 lunch | is a 900 tv something i can manage
+target: want to have 3000 at month end, can i still go out for 80 | can i pay 60 now and be at 900 on sunday | how much may i use so that 500 stays till the 30th | i'd like 1200 to remain by saturday, what can i use | if 200 goes today, will 1000 still be there next friday
+after: say i pay 350, what stays | what do i end up with once the 600 rent is gone | suppose i give sam 90, how much is there | how much would i be left with if i got a 500 phone
+pace: what's a safe amount for each day | how much may i use up till sunday | is 25 daily alright | what can i use this week without trouble | how much should a day cost me
+last: is this enough to get through the month | how soon am i broke | does it hold until my salary | for how many weeks does this last | when is everything used up
+future: what will be in my account on the 15th | how rich am i next friday | what's left by christmas | how much by the end of next week | where will i stand in a month
+payday_q: how long do i have to wait for my salary | what date is my next pay | when's money coming in again | days left to payday
+bills_q: anything i need to pay soon | can i cover rent this time | which bills are next week | is something due tomorrow | is there enough for electricity
+subs: what do all my monthly things add up to | which subscription costs the most | what are my fixed costs | how much per year for netflix and so on | sum of my recurring payments
+saved: what's really left over each week | am i keeping anything | how much ends up in savings monthly | per week how much do i manage to save | what do i usually have over at the end of a month
+cut: what if i quit cinema | how much more would i have without taxis | cancel netflix, what does that bring me | if i cook at home instead of eating out what do i save | what does coffee cost me in a year
+advice: tell me how to be better with money | what are things i could skip | got any ideas to spend less | i want to save, what now | which spending is unnecessary | how do i stop wasting | what would you change
+state: how's my month | is everything alright with my money | am i on track | do i need to worry | how bad is it | did i do well
+reach: when would i have enough for a 700 camera | i want 2500 in the end of summer, how much per week | how many months for 4000 | how fast can i get to 10000 | what do i have to save weekly for a 300 gift in may
+worth: everything together minus what i owe, how much | how much do i have apart from savings | if all debts were settled what would i have | how wealthy am i | total of all i own
+day: which weekday is the priciest | are my saturdays expensive | days without spending | when in the week does most money go | most costly day this month
+share: how many percent is transport | how much of what i earn goes to bills | what share do i spend on fun | half of my pay went where
+people_q: who hasn't paid me back | whose debt is the oldest | is anybody still owing me | what do i have to give back to leo | which friend borrowed the most | has everybody paid
+past: total for groceries in october | last time i went to the dentist | how many times did i take a taxi | what did i waste money on last weekend | cheapest lunch this month | did the rent go out | how much was yesterday
+have: what's in my wallet | bank balance | how much do i own right now in cash | is there still money in savings | show me what i have
+lost: my wallet is missing | a thief took my handbag | wallet fell out somewhere, can't find it | everything in my purse got stolen | dropped my wallet on the bus | they robbed me yesterday
+empty: no more cash on me | bkash is at zero now | nothing left in my wallet | i used up everything in the bank | clear my cash
+add: bank plus 250 | give my wallet 60 more | there's 90 extra in the bank | raise cash by 20 | add another 1000 to savings
+remove: take 80 off the bank | bank minus 45 | reduce my cash by 10 | 25 less in bkash | pull 60 out of my wallet balance
+moveall: everything in bkash should go to the bank | shift all the money in savings to my bank | put all cash in the bank | empty my wallet into savings
+note: remember my passport expires in june | please note the plumber is called tariq | save this: rent goes to account 99 | bear in mind i get a discount on tuesdays | locker 33, don't forget
+recall: what's the plumber's name | when does my passport expire | what did i say about rent | tell me the garage number | anything you know about the landlord
+unnote: you don't need to remember the plumber any more | delete that thing about my passport | drop the note on discounts

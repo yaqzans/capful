@@ -36,6 +36,10 @@ data class Reply(
     val back: Boolean = false,
     /** Whether it is the same John as before, and a way to say that it is another one. */
     val whos: List<Namesakes.Same> = emptyList(),
+    /** What a message had told about before, and may be the same payment. */
+    val twin: Entry? = null,
+    /** Answers to choose from: what is on the button, and what it says. */
+    val choices: List<Pair<String, String>> = emptyList(),
     /** Tells two equal replies apart. */
     val at: Long = 0,
 ) {
@@ -111,12 +115,31 @@ class Chat(private val store: Store, private val now: () -> Long) {
         Talk.Heard.Lost("I don't get that one. Try it in other words.")
     }
 
+    /** Advice, an order or something to remember. Null when it is none of those. */
+    private suspend fun advised(state: HomeState, text: String): Reply? {
+        val act = withContext(Thinking.on) { state.wise.hear(text) } ?: return null
+        fun told(line: String, choices: List<Pair<String, String>> = emptyList(), undo: Boolean = false) = Reply(text, Reply.Tone.TOLD, line = line, choices = choices, back = undo).copy(at = now()).also { reply.value = it }
+        suspend fun memos(all: List<app.hishab.core.Memo>) { val was = store.setting(Settings.MEMOS); store.set(Settings.MEMOS, app.hishab.core.Memo.write(all)); back = { if (was == null) store.unset(Settings.MEMOS) else store.set(Settings.MEMOS, was) } }
+        return when (act) {
+            is app.hishab.core.Wise.Act.Say -> told(if (state.settings.hidden) "Your sums are hidden. Touch the eye at the top first." else act.line)
+            is app.hishab.core.Wise.Act.Ask -> told(act.question, act.answers)
+            is app.hishab.core.Wise.Act.Remember -> { memos(state.settings.memos + act.memo); told("I'll remember: ${act.memo.text}", undo = true) }
+            is app.hishab.core.Wise.Act.Forget -> { memos(state.settings.memos - act.memos.toSet()); told(if (act.memos.size == 1) "Forgotten: ${act.memos[0].text}" else "All ${act.memos.size} notes are gone", undo = true) }
+            is app.hishab.core.Wise.Act.Count -> { val was = state.summary.accounts[act.account] ?: 0; store.count(act.account, act.amount); back = { store.count(act.account, was) }; told(act.line, undo = true) }
+            is app.hishab.core.Wise.Act.Save -> {
+                val saved = store.add(act.entries); last = saved; lastAt = now(); waiting = null; counted = emptyList(); changed = null; before = text
+                Reply(text, Reply.Tone.DONE, saved, act.line).copy(at = now()).also { reply.value = it }
+            }
+        }
+    }
+
     /** What saying this would do, without doing it. Null for a question and for nothing at all. */
     fun peek(state: HomeState, text: String): Talk.Heard? {
         if (text.isBlank() || keeping(state, text) != null || wish(state, text) != null || waiting == null && commands(state).read(text) != null) return null
         filed(state, text)?.let { return peek(state, it.first) }
         message(state, text)?.let { return it }
-        if (waiting == null && state.answer(text) != null) return null
+        if (waiting == null && (state.answer(text) != null || state.wise.hear(text).let { it != null && it !is app.hishab.core.Wise.Act.Save } || state.wise.onlyAsks(text))) return null
+        (if (waiting == null) state.wise.hear(text) as? app.hishab.core.Wise.Act.Save else null)?.let { return Talk.Heard.Save(ParseResult.Ok(it.entries)) }
         return understand(state, text, false)
     }
 
@@ -146,6 +169,17 @@ class Chat(private val store: Store, private val now: () -> Long) {
         if (NOT_SPENT.matches(text.trim().trimEnd('.', '!'))) shown.borrowedFor()?.let { (loan, spent) ->
             store.delete(listOf(spent)); last = listOf(loan)
             return shown.copy(entries = listOf(loan), line = "Okay, it's only borrowed. Write it down when you spend it.", at = now()).also { reply.value = it }
+        }
+        shown.twin?.let { twin ->
+            val t = text.trim().trimEnd('.', '!').lowercase()
+            if (ONCE.matches(t)) {
+                val typed = shown.entries.single()
+                // What they call it is better than what the bank calls it. Where it came from, the bank knows.
+                val one = twin.copy(note = typed.note.ifBlank { twin.note }, category = typed.category ?: twin.category)
+                store.once(typed, one); last = listOf(one)
+                return shown.copy(entries = listOf(one), line = "Counted once, from ${state.book.name(one.account)}.", twin = null, at = now()).also { reply.value = it }
+            }
+            if (TWO.matches(t)) return shown.copy(twin = null, line = "Okay, two payments.", at = now()).also { reply.value = it }
         }
         val who = shown.who ?: return null
         val (answer, name) = Namesakes.answer(text, who) ?: return null
@@ -228,11 +262,16 @@ class Chat(private val store: Store, private val now: () -> Long) {
                 }
             }
         }
+        if (waiting == null && Regex("(?:oh,? )?(?:never ?mind|forget it|leave it|it's nothing|nothing)[.!]?", RegexOption.IGNORE_CASE).matches(text.trim())) return tell(text, "Okay")
+        // "Cancel Netflix, what does that bring me?" only asks.
+        val asks = Regex(", ?(?:what|how|is|would|should|can)\\b|\\?\\s*$", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        if (waiting == null && asks) advised(state, text)?.let { return it }
         if (waiting == null) commands(state).read(text)?.let { c ->
             val did = store.does(c, state)
             back = did.back
             return Reply(text, Reply.Tone.TOLD, line = did.line, go = did.go, tab = did.tab, back = did.back != null).copy(at = now()).also { reply.value = it }
         }
+        if (waiting == null && !asks) advised(state, text)?.let { return it }
         SECTION.matchEntire(text.trim().trimEnd('.', '!'))?.let { m ->
             val name = (m.groupValues[1] + m.groupValues[2]).trim()
             val kind = store.addSection(name, app.hishab.core.Ready.signFor(name))
@@ -260,6 +299,8 @@ class Chat(private val store: Store, private val now: () -> Long) {
             val answer = if (waiting == null && !MessageReader.looksLikeOne(text)) state.answer(text) else null
             answer to if (answer != null) null else message(state, text) ?: understand(state, text, spoken)
         }
+        // A question is never written down as if it had happened, even when there is no answer to it.
+        if (waiting == null && answer == null && (heard is Talk.Heard.Save || heard is Talk.Heard.Day || heard is Talk.Heard.Asks) && state.wise.onlyAsks(text)) return Reply(text, Reply.Tone.LOST, line = "That's a question I can't answer yet. Try it in other words.").copy(at = now()).also { reply.value = it }
         val next = if (heard == null) Reply(text, Reply.Tone.TOLD, line = answer.orEmpty()) else act(state, text, heard)
         return next.copy(at = now()).also { reply.value = it }
     }
@@ -274,7 +315,7 @@ class Chat(private val store: Store, private val now: () -> Long) {
                 val whos = if (heard.ask == null && r.missing == null) look(state, r.entries) else emptyList()
                 val saved = store.add(passedOn(state, r.entries, whos), r.daysAgo, r.every, r.time)
                 saved.singleOrNull()?.let { remember(it.id, heard.said ?: text) }
-                done(saved, (if (heard.ask == null) aside(saved) else null) ?: r.why, heard.ask?.about(r.entries.zip(saved))).copy(missing = r.missing, whos = whos).also { before = heard.said ?: text; recent = (recent + were).takeLast(10) }
+                done(saved, (if (heard.ask == null) aside(saved) else null) ?: r.why, heard.ask?.about(r.entries.zip(saved))).copy(missing = r.missing, whos = whos, twin = saved.singleOrNull()?.takeIf { heard.ask == null && r.missing == null && r.daysAgo == 0 && whos.isEmpty() }?.let { store.toldBefore(it) }).also { before = heard.said ?: text; recent = (recent + were).takeLast(10) }
             }
             is Talk.Heard.Change -> {
                 val was = last
@@ -419,6 +460,8 @@ class Chat(private val store: Store, private val now: () -> Long) {
     }
 
     private companion object {
+        val ONCE = Regex("(?:yes,? ?)?(?:(?:it's |it is )?the same(?: one| payment)?|same|count(?: it| that)? once|once)?")
+        val TWO = Regex("(?:no,? ?)?(?:(?:it's |it is |they're )?(?:two|2|different|another one)(?: payments?| ones)?|not the same)?")
         val NOT_SPENT = Regex("(?:i )?(?:haven'?t|have not|didn'?t|did not|not) (?:spent|spend|used|use|paid|pay)(?: (?:it|that|anything))?(?: yet)?", RegexOption.IGNORE_CASE)
         const val REMEMBERED = 30L * 60 * 1000
     }
