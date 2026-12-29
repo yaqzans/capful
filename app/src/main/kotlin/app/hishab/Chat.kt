@@ -58,6 +58,7 @@ class Chat(private val store: Store, private val now: () -> Long) {
     /** What was last put into another section all at once, for "undo". */
     private var moved: List<Entry>? = null
     private val BACK = Regex("undo(?: that| it)?|no|put (?:it|them|that) back|take (?:it|that) back|go back", RegexOption.IGNORE_CASE)
+        private val KEEP = Regex("(?:i(?:'d| would)? (?:want|like|need) to |i wanna |help me |let me |please )?(?:save|keep|put aside|set aside)(?: up)? (?:about |around )?\\p{Sc}?(\\d[\\d.,]*)(?: ?\\p{L}{3,8})? (?:a|each|every|per) month", RegexOption.IGNORE_CASE)
     private val SECTION = Regex("(?:please |can you |could you )?(?:add|make|create|open|start|new)(?: me)?(?: a| an| another)?(?: new)? (?:(?:section|category|kind)(?: of spending)?(?: called| named| for|:)? (.+)|(\\p{L}+(?: \\p{L}+){0,2}) (?:section|category))", RegexOption.IGNORE_CASE)
     private var last: List<Entry> = emptyList()
     private var lastAt = 0L
@@ -98,11 +99,16 @@ class Chat(private val store: Store, private val now: () -> Long) {
 
     /** What saying this would do, without doing it. Null for a question and for nothing at all. */
     fun peek(state: HomeState, text: String): Talk.Heard? {
-        if (text.isBlank()) return null
+        if (text.isBlank() || keeping(state, text) != null) return null
         message(state, text)?.let { return it }
         if (waiting == null && state.answer(text) != null) return null
         return understand(state, text, false)
     }
+
+    /** "I want to save 300 a month" is a budget, not something that happened. */
+    private fun keeping(state: HomeState, text: String): Long? = KEEP.matchEntire(text.trim().trimEnd('.', '!'))?.let { state.book.money.parse(it.groupValues[1].replace(",", "")) }?.takeIf { it > 0 }
+
+    private fun tell(text: String, line: String) = Reply(text, Reply.Tone.TOLD, line = line).copy(at = now()).also { reply.value = it }
 
     private fun message(state: HomeState, text: String): Talk.Heard? {
         if (!MessageReader.looksLikeOne(text)) return null
@@ -113,6 +119,14 @@ class Chat(private val store: Store, private val now: () -> Long) {
     suspend fun say(text: String, spoken: Boolean = false): Reply? = one.withLock {
         val state = store.state.first() ?: return Reply(text, Reply.Tone.LOST, line = "Open the app once to set it up.")
         if (text.isBlank()) return null
+        keeping(state, text)?.let { keep ->
+            val b = state.budget; val money = state.book.money
+            if (b.ready && keep > b.most) return tell(text, if (b.most > 0) "That's more than there is after what you need. The most you could keep is ${money.format(b.most)} a month." else "Right now everything that comes in is needed. Open Budget in Settings to check what comes in.")
+            if (b.income == null && b.ready) store.set(Settings.INCOME, b.coming.toString())
+            store.set(Settings.KEEP, keep.toString())
+            val new = store.state.first()?.budget
+            return tell(text, "Okay, you're keeping ${money.format(keep)} a month." + (if (new?.ready == true) " You can spend ${money.format(new.aDay)} a day." else " In a few days I know enough to tell you what you can spend."))
+        }
         SECTION.matchEntire(text.trim().trimEnd('.', '!'))?.let { m ->
             val name = (m.groupValues[1] + m.groupValues[2]).trim()
             val kind = store.addSection(name, app.hishab.core.Ready.signFor(name))
@@ -214,6 +228,7 @@ class Chat(private val store: Store, private val now: () -> Long) {
         val monday = now.today.minusDays(now.today.dayOfWeek.value - 1L).atStartOfDay(now.zone).toInstant().toEpochMilli()
         // Someone who set a limit wants to know this first.
         saved.singleOrNull()?.takeIf { it.kind == Kind.EXPENSE }?.category?.let { kind ->
+            if (now.settings.keep != null && now.budget.ready) now.budget.part(kind)?.takeIf { it.plan > 0 }?.let { p -> return Habits.limit(kind, p.plan, p.spent, now.book.money) }
             now.settings.limit(kind)?.let { most -> return Habits.limit(kind, most, now.months.lastOrNull()?.kinds?.find { it.first == kind }?.second ?: 0, now.book.money) }
         }
         return saved.singleOrNull()?.let { Habits.aside(it, now.entries, now.summary.owed, now.summary.owes, now.book.money, monday) }
@@ -299,8 +314,9 @@ fun Entry.title(book: app.hishab.core.Book): String {
         Kind.OLD_DEBT -> "You owe $person"
         Kind.OLD_LOAN -> "$person owes you"
         Kind.GIVE_UP -> "$person won't pay back"
-        Kind.HELD_IN -> "Came in"
-        Kind.HELD_OUT -> if (person != null) "Paid $person" else "Paid out"
+        Kind.HELD_MOVE -> "${book.name(account)} to ${book.name(toAccount)}"
+        Kind.HELD_IN -> if (toAccount != null) "${book.name(toAccount)} to ${book.name(account)}" else "Came in"
+        Kind.HELD_OUT -> if (toAccount != null) "${book.name(account)} to ${book.name(toAccount)}" else if (person != null) "Paid $person" else "Paid out"
         Kind.CORRECTION -> note
         Kind.OPENING -> note.ifEmpty { "Started with" }
     }

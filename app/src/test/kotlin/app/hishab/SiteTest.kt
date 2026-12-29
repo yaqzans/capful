@@ -17,7 +17,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w393dp-h852dp-xxhdpi")
 class SiteTest : Screens() {
-    private val places = listOf(cash, bank, savings, Account(4, "PayPal", AccountType.WALLET), Account(5, "Gold", AccountType.THING), prizes)
+    private val places = listOf(cash, bank, savings, Account(4, WALLET, AccountType.WALLET), Account(5, "Gold", AccountType.THING), prizes)
     private val made by lazy {
         fun buy(ago: Int, hour: Int, amount: Long, from: Long, kind: Category, what: String) = Entry(Kind.EXPENSE, amount, from, category = kind, note = what, at = ago(ago, hour), picked = true)
         (usual.map { if (it.note == "foodpanda") it.copy(note = "pizza") else it } + listOf(
@@ -48,6 +48,7 @@ class SiteTest : Screens() {
         tap("Insights"); shot("insights")
         tap("Home"); press("Number pad"); pad("12"); tapLast("Food"); shot("entry"); press("Close")
         press("Settings"); tap("Sections"); shot("sections"); press("Back"); press("Back")
+        press("Settings"); tap("Budget"); shot("budget-choose"); press("Back"); press("Back"); tap("Home"); say("save 300 a month"); press("Close"); press("Settings"); tap("Budget"); shot("budget"); tap("Stop using it"); press("Back")
         tap("Insights"); find("Your week"); tapLast("Open the report"); shot("week"); press("Back"); tap("Home")
         say("lunch 12, bus 2 and lent Maya 20"); shot("saved")
     }

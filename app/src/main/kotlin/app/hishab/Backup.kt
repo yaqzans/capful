@@ -74,8 +74,8 @@ object Backup {
         val time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         val rows = state.entries.sortedBy { it.at }.map { e ->
             listOf(
-                Instant.ofEpochMilli(e.at).atZone(state.zone).format(time), e.kind.name.lowercase().replace('_', ' '), number(e.amount), number(e.spending), state.book.name(e.account),
-                e.toAccount?.let(state.book::name).orEmpty(), e.category?.label.orEmpty(), e.person.orEmpty(), e.note,
+                Instant.ofEpochMilli(e.at).atZone(state.zone).format(time), e.kind.name.lowercase().replace('_', ' '), number(e.amount), number(e.spending), state.book.name(state.book.ends(e)?.first ?: e.account),
+                state.book.ends(e)?.second?.let(state.book::name).orEmpty(), e.category?.label.orEmpty(), e.person.orEmpty(), e.note,
             )
         }
         return (listOf(listOf("Date", "What happened", "Amount", "Counts as spent", "Place", "Moved to", "Kind", "Person", "Note")) + rows).joinToString("\r\n") { it.joinToString(",", transform = ::cell) }

@@ -40,6 +40,7 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
         Section("Looking at your money") {
             line(R.drawable.ic_home, "Any day", "Drag the handle on the first page, back or ahead.")
             line(R.drawable.ic_bars, "What it went on", "Flick the wheel on Insights, or touch a part of it.")
+            line(R.drawable.ic_savings, "Budget", "Say how much to keep each month. It works out what you can spend on what.")
             line(R.drawable.ic_day, "Your week", "A report on Insights, and as a notification on the day you pick.")
             line(R.drawable.ic_search, "Find something", "“coffee last week” in History.", last = true)
         }
@@ -50,6 +51,7 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
         }
         Section("Places and people") {
             line(R.drawable.ic_cash, "Move money", "On Money, hold a block and drag it onto another one.")
+            line(R.drawable.ic_lock, "Held for others", "Money that isn't yours. It can move to another one, or to a place of your own.")
             line(R.drawable.ic_pencil, "The amount is wrong", "Touch the block, then “Fix the amount”.")
             line(R.drawable.ic_people, "Lend, borrow, settle", "On Money, under “Between you and people”.", last = true)
         }

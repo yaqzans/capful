@@ -67,7 +67,7 @@ internal data class Looking(
     val any get() = text.isNotBlank() || show != Show.ALL || month != null || account != null || kind != null || unsorted
 
     fun fits(e: Entry, state: HomeState): Boolean {
-        if (e.kind == Kind.OLD_LOAN || e.kind == Kind.OLD_DEBT || e.heldChange != 0L) return false
+        if (e.kind == Kind.OLD_LOAN || e.kind == Kind.OLD_DEBT || e.aside) return false
         if (e.kind == Kind.OPENING && (account == null || e.amount == 0L)) return false
         if (month != null && YearMonth.from(state.day(e)) != month) return false
         if (account != null && e.account != account && e.toAccount != account && e.paidBackAccount != account) return false
@@ -76,7 +76,7 @@ internal data class Looking(
             Show.ALL -> true
             Show.SPENT -> e.spending > 0
             Show.IN -> e.kind == Kind.INCOME || e.kind == Kind.REPAY || e.kind == Kind.BORROW
-            Show.MOVED -> e.kind == Kind.TRANSFER
+            Show.MOVED -> e.kind == Kind.TRANSFER || e.heldMoves.isNotEmpty()
             Show.PEOPLE -> e.person != null
         }
         if (!shown) return false

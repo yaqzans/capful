@@ -4,6 +4,7 @@ package app.hishab.core
 enum class Block(val label: String) {
     /** Belongs to the total, so it always sits right under it. */
     LINE("The month you can drag"),
+    BUDGET("Your budget"),
     PLACES("Where it is"),
     DAYS("Latest"),
     RING("Spent this month"),
@@ -19,7 +20,7 @@ data class Shown(val block: Block, val on: Boolean = true)
 /** What is on the home screen, from top to bottom. */
 object Layout {
     /** Little on purpose. The money and the insights have their own sections, one touch away. */
-    val usual = Block.entries.map { Shown(it, it == Block.LINE || it == Block.DAYS) }
+    val usual = Block.entries.map { Shown(it, it == Block.LINE || it == Block.BUDGET || it == Block.DAYS) }
 
     fun write(layout: List<Shown>) = layout.joinToString(",") { (if (it.on) "" else "-") + it.block.name }
 
@@ -29,7 +30,9 @@ object Layout {
         val saved = text.split(",").mapNotNull { word ->
             Block.entries.find { it.name == word.removePrefix("-") }?.let { Shown(it, !word.startsWith("-")) }
         }.distinctBy { it.block }
-        val all = saved + usual.filter { u -> saved.none { it.block == u.block } }
+        // The budget is there to be found, so it comes in at the top.
+        val new = usual.filter { u -> saved.none { it.block == u.block } }
+        val all = new.filter { it.block == Block.BUDGET } + saved + new.filter { it.block != Block.BUDGET }
         return all.sortedBy { it.block != Block.LINE }
     }
 

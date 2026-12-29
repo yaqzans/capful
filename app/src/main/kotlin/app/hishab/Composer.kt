@@ -286,7 +286,7 @@ internal fun Sum(state: HomeState, e: Entry) {
 
 internal fun Entry.sum(state: HomeState): Pair<String, Boolean> {
     val money = state.book.money
-    val change = if (heldChange != 0L) heldChange else totalChange
+    val change = if (aside) heldChange else totalChange
     return when {
         change > 0 && kind != Kind.TRANSFER -> money.formatSigned(change) to true
         kind == Kind.EXPENSE && paidBack > 0 -> money.format(spending) to false
@@ -306,7 +306,9 @@ internal fun Entry.how(state: HomeState): String {
         Kind.LEND, Kind.PAY_BACK -> if (kind == Kind.LEND && note.isNotEmpty()) "For ${note.lowercase()}" else "From $place"
         Kind.OLD_LOAN, Kind.OLD_DEBT -> "From before"
         Kind.GIVE_UP -> if (fee > 0) "Counted as spent" else "It was never in your total"
-        Kind.HELD_IN, Kind.HELD_OUT, Kind.CORRECTION, Kind.OPENING -> place
+        Kind.HELD_MOVE -> "Moved"
+        Kind.HELD_IN, Kind.HELD_OUT -> if (toAccount != null) "Moved, held for others" else place
+        Kind.CORRECTION, Kind.OPENING -> place
     }
 }
 
@@ -412,6 +414,10 @@ private fun Answer(state: HomeState, reply: Reply, actions: Actions, onFix: (Ent
                 when {
                     place != null -> Column(Modifier.padding(start = Side, end = Side, top = 2.dp)) {
                         Text("You have no ${place.name} here yet.", color = colors.dim, style = Type.small)
+                        // Someone who ticked "Mobile wallet" at the start most likely means that one.
+                        state.book.accounts.find { it.name == WALLET && it.type == place.type }?.let { plain ->
+                            TextLink("${place.name} is my mobile wallet", Modifier.offset(x = (-12).dp)) { actions.namePlaceFor(state.entries.filter { e -> reply.entries.any { it.id == e.id } }, plain, place.name) }
+                        }
                         TextLink("Add ${place.name} and take it from there", Modifier.offset(x = (-12).dp)) { actions.addPlaceFor(state.entries.filter { e -> reply.entries.any { it.id == e.id } }, place) }
                     }
                     offer != null -> TextLink("Always pay ${offer.note.lowercase()} with ${state.book.name(offer.account)}", Modifier.padding(start = 8.dp)) {

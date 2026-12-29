@@ -487,7 +487,7 @@ class Store(private val database: HishabDatabase, private val now: () -> Long = 
         if (new.one > old.one) {
             dao.multiply(new.one / old.one)
             dao.multiplyBills(new.one / old.one)
-            dao.settings().first().filter { it.name.startsWith(Settings.LIMIT) }.forEach { s -> s.value.toLongOrNull()?.let { dao.set(SettingRow(s.name, (it * (new.one / old.one)).toString())) } }
+            dao.settings().first().filter { it.name.startsWith(Settings.LIMIT) || it.name == Settings.KEEP || it.name == Settings.INCOME }.forEach { s -> s.value.toLongOrNull()?.let { dao.set(SettingRow(s.name, (it * (new.one / old.one)).toString())) } }
         }
         dao.set(SettingRow(SCALE, new.scale.toString()))
         dao.set(SettingRow(CURRENCY, code))
@@ -543,8 +543,11 @@ class Store(private val database: HishabDatabase, private val now: () -> Long = 
     }
 
     suspend fun removePot(id: Long) = database.withTransaction {
-        dao.deletePotEntries(id)
-        dao.deletePot(id)
+        val moved = dao.entries().first().filter { it.toEntry().heldMoves.isNotEmpty() && it.toAccount != null && (it.account == id || it.toAccount == id) }
+        // Money that went from here to another place is still there, so that has to stay written down, and the name with it.
+        val pot = dao.accounts().first().find { it.id == id }
+        if (moved.isNotEmpty() && pot != null) dao.updateAccount(pot.copy(closed = true))
+        else { dao.deletePotEntries(id); dao.deletePot(id) }
     }
 
     /** Everything there is, as text. Settings that only make sense on this phone stay out. */

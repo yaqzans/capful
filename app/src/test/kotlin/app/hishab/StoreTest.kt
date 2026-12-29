@@ -195,6 +195,18 @@ class StoreTest {
         assertTrue(title()!!, title()!!.startsWith("Nothing written down"))
     }
 
+    /** What went from held money to a place of one's own stays there when the empty one is removed, and it can be taken back. */
+    @Test fun heldMoneyThatMoved() = ready {
+        val a = store.addPot("Company A", 50_000); val b = store.addPot("Company B", 0); val before = state().summary.total
+        save("move 200 from company a to company b"); save("move 300 from company a to my bank")
+        assertEquals(mapOf(a to 0L, b to 20_000L), state().summary.held); assertEquals(before + 30_000, state().summary.total)
+        store.removePot(a)
+        assertEquals(listOf("Company B"), state().book.pots.map { it.name })
+        assertEquals(20_000L, state().summary.held[b]); assertEquals(before + 30_000, state().summary.total)
+        assertEquals("Company A to Bank", state().entries.first { it.kind == Kind.HELD_OUT }.title(state().book))
+        store.delete(listOf(state().entries.first { it.kind == Kind.HELD_OUT })); assertEquals(before, state().summary.total)
+    }
+
     @Test fun othersMoneyStaysApart() = ready {
         val before = state().summary
         val pot = store.addPot("Prize money", 500_000)
@@ -284,12 +296,13 @@ class StoreTest {
         val r = kotlin.random.Random(3)
         val places = state().book.accounts.map { it.id }
         // Every kind of thing there is, a year long.
-        for ((i, kind) in Kind.entries.filter { it != Kind.HELD_IN && it != Kind.HELD_OUT }.let { k -> List(400) { k[it % k.size] } }.withIndex()) {
+        for ((i, kind) in Kind.entries.filter { it != Kind.HELD_IN && it != Kind.HELD_OUT && it != Kind.HELD_MOVE }.let { k -> List(400) { k[it % k.size] } }.withIndex()) {
             val e = Entry(kind, r.nextLong(1, 90_000), places[i % places.size], toAccount = if (kind == Kind.TRANSFER) places[(i + 1) % places.size] else null, fee = if (kind == Kind.TRANSFER) 25 else 0, category = if (kind == Kind.EXPENSE) Category.entries[i % Category.entries.size] else null,
                 person = if (kind in setOf(Kind.LEND, Kind.REPAY, Kind.BORROW, Kind.PAY_BACK, Kind.OLD_LOAN, Kind.OLD_DEBT, Kind.GIVE_UP)) "Zoë \"Z\" $i" else null, note = "caf\u00e9, \uD83C\uDF5C #$i", picked = i % 2 == 0)
             store.add(listOf(e), daysAgo = i % 365)
         }
-        val pot = store.addPot("Prize money", 9_000); store.add(listOf(Entry(Kind.HELD_OUT, 500, pot, person = "Winner")))
+        val pot = store.addPot("Prize money", 9_000); store.add(listOf(Entry(Kind.HELD_OUT, 500, pot, person = "Winner"), Entry(Kind.HELD_OUT, 300, pot, toAccount = places[0])))
+        val trip = store.addPot("Trip", 100); store.add(listOf(Entry(Kind.HELD_MOVE, 200, pot, toAccount = trip)))
         store.setBill(bill("Rent", 5_000, state().today.plusDays(3))); store.always("foodpanda", places[1]); store.always("#FOOD", places[0]); store.always(null, places[1])
         val gone = store.addAccount("Old wallet", AccountType.WALLET, 700); store.removeAccount(state().book.accounts.first { it.id == gone }, places[0])
         store.set("theme.evening", "OXBLOOD"); store.set(Settings.WEEKLY, "no")

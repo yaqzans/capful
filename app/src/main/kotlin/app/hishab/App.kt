@@ -94,6 +94,8 @@ interface Actions {
     fun addAccount(name: String, type: AccountType, amount: Long)
     /** Adds a place that was named, and takes what was just written down from there. */
     fun addPlaceFor(entries: List<Entry>, place: app.hishab.core.ParseResult.NewPlace)
+    /** The wallet that had no name of its own turns out to be this one. */
+    fun namePlaceFor(entries: List<Entry>, account: app.hishab.core.Account, name: String)
     fun removeAccount(account: Account, to: Long?)
     fun rename(account: Account, name: String)
     fun retype(account: Account, type: app.hishab.core.AccountType)
@@ -146,6 +148,7 @@ internal sealed interface Over {
     data class Person(val name: String) : Over
     data object NewPerson : Over
     data object Week : Over
+    data object Budget : Over
 
     /** What can be done here, and where. */
     data object Guide : Over
@@ -241,6 +244,7 @@ fun AppScreen(
                 Spacer(Modifier.fillMaxWidth().background(colors.ground).windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
         }
+        if (tab == Tab.HOME && overs.isEmpty() && "tour" in state.settings.no && PEEK !in state.settings.no) SettingsPeek(state, ::open) { actions.turnDown(PEEK) }
         AnimatedVisibility(
             overs.isNotEmpty(), Modifier.pointerInput(Unit) {},
             enter = slideInVertically(tween(260, easing = Settle)) { it / 8 } + fadeIn(tween(140)),
@@ -269,13 +273,15 @@ private fun OverScreen(over: Over, state: HomeState, actions: Actions, local: St
     when (over) {
         is Over.New -> EntryScreen(state, mode = over.mode, from = over.from, onSave = ::save, onPerson = { open(Over.Give(null, it)) }, onSections = { open(Over.Sections) }, onClose = close)
         is Over.Fix -> state.entries.find { it.id == over.id }?.let { entry ->
-            FixScreen(state, entry, { actions.fix(entry, it); close() }, { actions.delete(entry); close() }, { actions.add(listOf(entry.again())); home() }, over.amount, over.back, close)
+            if (entry.heldMoves.isNotEmpty()) PotAmount(state, entry, { actions.fix(entry, it); close() }, { actions.delete(entry); close() }, close)
+            else FixScreen(state, entry, { actions.fix(entry, it); close() }, { actions.delete(entry); close() }, { actions.add(listOf(entry.again())); home() }, over.amount, over.back, close)
         }
         is Over.Move -> MoveScreen(state, over, { save(it) }, { open(Over.New(Mode.MOVE, it)) }, close)
         Over.History -> HistoryScreen(state, looking, onLook, close, actions) { open(Over.Fix(it.id)) }
         is Over.Place -> state.book.accounts.find { it.id == over.id }?.let { PlaceScreen(state, it, actions, open, close) }
         Over.NewPlace -> NewPlaceScreen(state, { name, type, amount -> actions.addAccount(name, type, amount); close() }, close)
         is Over.Person -> PersonScreen(state, over.name, actions, open, close)
+        Over.Budget -> BudgetScreen(state, actions, open, close)
         Over.Week -> WeekScreen(state, open, close)
         Over.Guide -> GuideScreen(open, close)
         Over.Tour -> TourScreen(state) { actions.turnDown("tour"); close() }
@@ -287,7 +293,7 @@ private fun OverScreen(over: Over, state: HomeState, actions: Actions, local: St
             }
         }
         is Over.Give -> GiveScreen(state, over.person, over.how, ::save, close)
-        is Over.Pot -> state.book.pots.find { it.id == over.id }?.let { PotScreen(state, it, actions, close) }
+        is Over.Pot -> state.book.pots.find { it.id == over.id }?.let { PotScreen(state, it, actions, open, close) }
         Over.NewPot -> NewPotScreen(state, { name, amount -> actions.addPot(name, amount); close() }, close)
         Over.Bills -> BillsScreen(state, actions, close)
         Over.Currency -> CurrencyScreen(

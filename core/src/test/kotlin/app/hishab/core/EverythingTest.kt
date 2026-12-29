@@ -16,7 +16,7 @@ class EverythingTest {
     private val accounts = listOf(
         Account(1, "Cash", AccountType.CASH), Account(2, "Bank", AccountType.BANK), Account(3, "Savings", AccountType.SAVINGS), Account(4, "PayPal", AccountType.WALLET),
     )
-    private val book = Book(Money("USD", Locale.US), accounts, listOf(Account(9, "Prize money", AccountType.HELD)))
+    private val book = Book(Money("USD", Locale.US), accounts, listOf(Account(9, "Prize money", AccountType.HELD), Account(10, "Trip", AccountType.HELD)))
 
     private fun Random.entry(before: List<Entry>, at: Long): Entry {
         val amount = nextLong(1, 50_000)
@@ -29,7 +29,8 @@ class EverythingTest {
             Kind.TRANSFER -> Entry(kind, amount, account, toAccount = account % 4 + 1, fee = nextLong(0, 100))
             Kind.LEND, Kind.OLD_LOAN, Kind.REPAY, Kind.BORROW, Kind.PAY_BACK -> Entry(kind, amount, account, person = who)
             Kind.GIVE_UP -> Ledger.giveUp(before, who) ?: Entry(Kind.INCOME, amount, account)
-            Kind.HELD_IN, Kind.HELD_OUT -> Entry(kind, amount, 9)
+            Kind.HELD_IN, Kind.HELD_OUT -> Entry(kind, amount, 9, toAccount = account.takeIf { nextBoolean() })
+            Kind.HELD_MOVE -> Entry(kind, amount, 9, toAccount = 10)
             Kind.CORRECTION -> Ledger.correction(account, 0, if (nextBoolean()) amount else -amount)!!
             else -> Entry(kind, amount, account)
         }

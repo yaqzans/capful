@@ -323,12 +323,14 @@ private fun DrawScope.months(line: List<Long>, ground: Color, ink: Color, part: 
 /** How much goes from one place to another: slide it, or type it exactly. */
 @Composable
 internal fun MoveScreen(state: HomeState, start: Over.Move, onSave: (List<Entry>) -> Unit, onType: (Long) -> Unit, onClose: () -> Unit) {
-    val accounts = state.book.accounts
+    // Money held for others moves the same way: to another one that is held, or to a place of your own.
+    val accounts = state.book.accounts + state.book.pots
     val money = state.book.money
-    fun has(id: Long) = (state.summary.accounts[id] ?: 0).coerceAtLeast(0)
-    val first = start.from ?: accounts.filter { it.id != start.to }.maxBy { has(it.id) }.id
+    fun pot(id: Long) = state.book.pots.any { it.id == id }
+    fun has(id: Long) = (state.summary.accounts[id] ?: state.summary.held[id] ?: 0).coerceAtLeast(0)
+    val first = start.from ?: state.book.accounts.filter { it.id != start.to }.maxBy { has(it.id) }.id
     var from by rememberSaveable { mutableLongStateOf(first) }
-    var to by rememberSaveable { mutableLongStateOf(start.to ?: accounts.first { it.id != first }.id) }
+    var to by rememberSaveable { mutableLongStateOf(start.to ?: ((if (pot(first)) state.book.pots else emptyList()) + accounts).first { it.id != first }.id) }
     val most = has(from)
     // Whole, round steps: nobody wants to move 1,287.35.
     val step = remember(from) { listOf(1L, 5L, 10L, 50L, 100L, 500L, 1_000L, 5_000L, 10_000L, 50_000L, 100_000L).map { it * money.one }.firstOrNull { most / it <= 120 } ?: (1_000_000L * money.one) }
@@ -336,6 +338,7 @@ internal fun MoveScreen(state: HomeState, start: Over.Move, onSave: (List<Entry>
     val feel = LocalFeel.current
     fun amount(p: Float) = if (p >= 0.995f) most else ((most * p.toDouble()) / step).roundToInt() * step
     var exact by remember(from, to) { mutableStateOf<Long?>(null) }
+    var typed by rememberSaveable(from, to) { mutableStateOf<String?>(null) }
     val sum = (exact ?: amount(part)).coerceIn(0, most)
     Page("Move money", onClose = onClose) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Side)) {
@@ -357,18 +360,20 @@ internal fun MoveScreen(state: HomeState, start: Over.Move, onSave: (List<Entry>
                             Text(if (state.settings.hidden) "•••" else money.plain(now), color = ink, style = Type.card, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    val into = state.summary.accounts[to] ?: 0
+                    val into = state.summary.accounts[to] ?: state.summary.held[to] ?: 0
                     val all = (most + into.coerceAtLeast(0)).coerceAtLeast(1).toFloat()
                     side(from, most - sum, 0.7f + (most - sum) / all); side(to, into + sum, 0.7f + (into + sum).coerceAtLeast(0) / all)
                 }
-                Handle(
+                typed?.let { t -> Pad(t, money, Modifier.padding(top = 12.dp).height(if (short()) 190.dp else 240.dp)) { typed = it; exact = money.parse(it) ?: 0 } } ?: Handle(
                     part, { val before = amount(part); part = it; exact = null; if (amount(it) != before) { if (it >= 0.995f || it <= 0.005f || it in 0.495f..0.505f) feel.stop() else feel.tick() } }, Modifier.padding(top = 10.dp).fillMaxWidth().height(56.dp).semantics { contentDescription = "How much" }
                 )
-                val usual = remember(state.entries, from, to) { state.entries.filter { it.kind == Kind.TRANSFER && it.account == from && it.toAccount == to }.maxByOrNull { it.at }?.amount }
-                if (usual != null && usual in 1..most && usual != sum) Box(Modifier.padding(top = 4.dp, bottom = 6.dp)) { Chip("Like last time, ${money.format(usual)}", R.drawable.ic_repeat) { exact = usual; feel.stop() } }
-                TextLink("Type it exactly, or add a fee", Modifier.offset(x = (-12).dp)) { onType(from) }
+                val usual = remember(state.entries, from, to) { state.entries.filter { state.book.ends(it) == from to to }.maxByOrNull { it.at }?.amount }
+                if (usual != null && usual in 1..most && usual != sum && typed == null) Box(Modifier.padding(top = 4.dp, bottom = 6.dp)) { Chip("Like last time, ${money.format(usual)}", R.drawable.ic_repeat) { exact = usual; feel.stop() } }
+                if (!pot(from) && !pot(to)) TextLink("Type it exactly, or add a fee", Modifier.offset(x = (-12).dp)) { onType(from) }
+                else if (typed == null) TextLink("Type it exactly", Modifier.offset(x = (-12).dp)) { typed = ""; exact = 0 }
+                if (pot(from) != pot(to)) Text(if (pot(from)) "It becomes yours and adds to your total. It doesn't count as income." else "It leaves your total. It doesn't count as spending.", Modifier.padding(top = 6.dp, bottom = 10.dp), colors.dim, style = Type.small)
             }
         }
-        BigButton("Move ${money.format(sum)} to ${state.book.name(to)}", Modifier.padding(Side, 12.dp), enabled = sum > 0) { onSave(listOf(Entry(Kind.TRANSFER, sum, from, toAccount = to, picked = true))) }
+        BigButton("Move ${money.format(sum)} to ${state.book.name(to)}", Modifier.padding(Side, 12.dp), enabled = sum > 0) { onSave(listOf(state.book.move(sum, from, to))) }
     }
 }

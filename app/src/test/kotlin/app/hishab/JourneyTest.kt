@@ -185,7 +185,7 @@ class JourneyTest : Screens() {
     @Test fun puttingRightWhatAPlaceIs() {
         usualLife(); show()
         val had = balance(bank)
-        tap("Money"); tap(bank.name); tap("Change what it is"); picture("6-place-kind"); tap("App or online wallet")
+        tap("Money"); tap(bank.name); tap("Change what it is"); picture("6-place-kind"); tap("Mobile wallet")
         assertEquals(AccountType.WALLET, state().book.accounts.first { it.id == bank.id }.type); assertEquals(had, balance(bank))
     }
 
@@ -236,7 +236,7 @@ class JourneyTest : Screens() {
         show()
         tap("Count in bottle caps"); tap("Bank"); tap("Next"); pad("50"); tap("Next"); pad("1200"); tap("Next"); tap("Cash")
         assertEquals(125_000L, state().summary.total)
-        tapLast("Skip")
+        tapLast("Skip"); need("Your settings are up here"); tap("Got it")
         tap("“coffee 5”"); press("Save")
         assertEquals(124_500L, state().summary.total)
         need("Coffee")
@@ -246,7 +246,7 @@ class JourneyTest : Screens() {
         show()
         tap("Count in bottle caps"); tap("Next"); pad("50"); tap("Done")
         assertEquals(listOf("Cash"), state().book.accounts.map { it.name })
-        tapLast("Skip"); picture("home-only-cash")
+        tapLast("Skip"); tap("Got it"); picture("home-only-cash")
         say("got my salary 300") // nowhere else it could have gone
         assertEquals(35_000L, state().summary.total)
         assertFalse(there("Where did"))
@@ -294,7 +294,7 @@ class JourneyTest : Screens() {
     }
 
     @Test fun hintsShowOnce() {
-        usualLife(mapOf(Store.NO to "tour")); show()
+        usualLife(mapOf(Store.NO to "tour|peek.settings")); show()
         need("Drag the handle on the graph"); picture("1-home-hint"); tapLast("Got it"); assertFalse(there("Drag the handle on the graph"))
         press("Settings"); tap("How it works"); need("Writing something down"); picture("7-guide"); press("Back")
     }
@@ -321,7 +321,7 @@ class JourneyTest : Screens() {
 
     @Test fun placesComeAndGo() {
         life(opening); show()
-        tap("Money"); tap("Add a place"); tapLast("App or online wallet"); picture("6-place-amount"); write("GCash", compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().lastIndex); pad("70"); tapLast("Add it")
+        tap("Money"); tap("Add a place"); tapLast("Mobile wallet"); picture("6-place-amount"); write("GCash", compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().lastIndex); pad("70"); tapLast("Add it")
         val gcash = state().book.accounts.single { it.name == "GCash" }
         assertEquals(AccountType.WALLET to 7_000L, gcash.type to balance(gcash))
         assertEquals(0L, state().summary.monthIncome)
@@ -525,12 +525,81 @@ class JourneyTest : Screens() {
         assertEquals("Nagad", state().book.name(state().entries.single { it.note == "lunch" }.account))
     }
 
+    /** No brands to pick from: a plain wallet that gets its own name at the start, on its page, or the first time it is typed. */
+    @Test fun aWalletWithoutABrand() {
+        show(); tap("Count in bottle caps")
+        listOf("bKash", "Nagad", "Rocket", "PayPal").forEach { assertFalse(it, there(it)) }
+        tap("Mobile wallet"); tap("Next"); pad("50"); tap("Next"); need("How much is in your mobile wallet?"); picture("0-setup-wallet")
+        tap("Give it its own name"); write("GoPay"); picture("0-setup-wallet-name"); tap("Save"); need("How much is in GoPay?"); pad("80"); tap("Next"); tap("GoPay")
+        assertEquals(listOf("Cash" to 5_000L, "GoPay" to 8_000L), state().book.accounts.map { it.name to balance(it) })
+    }
+
+    @Test fun aPlainWalletGetsItsNameWhenItIsTyped() {
+        life(opening, listOf(cash, bank, savings, app.hishab.core.Account(4, WALLET, AccountType.WALLET))); show()
+        say("lunch 9 with nagad"); need("You have no Nagad here yet"); picture("place-is-my-wallet")
+        tap("Nagad is my mobile wallet")
+        assertEquals(listOf("Cash", "Bank", "Savings", "Nagad"), state().book.accounts.map { it.name })
+        assertEquals(4L, state().entries.single { it.note == "lunch" }.account)
+        say("move 20 from savings to nagad")
+        assertEquals(4L, state().entries.single { it.kind == Kind.TRANSFER }.toAccount)
+    }
+
+    @Test fun theWalletsPageAsksForAName() {
+        life(opening, listOf(cash, bank, savings, app.hishab.core.Account(4, WALLET, AccountType.WALLET))); show(tab = Tab.MONEY)
+        picture("5-money-wallet"); tap(WALLET); find("Give it its own name"); picture("6-place-wallet"); tap("Give it its own name"); write("M-Pesa"); tap("Save")
+        assertEquals("M-Pesa", state().book.name(4))
+    }
+
     @Test fun moneyOfOthers() {
         life(opening, listOf(cash, bank, app.hishab.core.Account(9, "Trip", app.hishab.core.AccountType.HELD))); show(tab = Tab.MONEY)
         find("Trip"); tap("Trip"); need("How it works"); picture("pot-empty")
         tap("Money came in"); pad("40"); write("Sam"); tap("Save"); need("Sam paid in"); need("40\u00A0caps came in from 1")
         tap("Pay someone"); pad("15"); write("Driver"); tap("Save"); need("15\u00A0caps handed out"); need("Share the list"); picture("pot")
         assertEquals(2_500L, state().summary.held[9L])
+    }
+
+    /** From one held for others to another, to a place of one's own, and back again. */
+    @Test fun heldMoneyMoves() {
+        val held = app.hishab.core.AccountType.HELD
+        life(opening + listOf(Entry(Kind.HELD_IN, 50_000, 9, at = ago(3))), listOf(cash, bank, app.hishab.core.Account(9, "Company A", held), app.hishab.core.Account(10, "Company B", held))); show(tab = Tab.MONEY)
+        val total = state().summary.total
+        find("Company A"); tap("Company A"); picture("pot-move-button"); tap("Move money"); need("to Company B"); picture("pot-move")
+        tap("Type it exactly"); pad("200"); picture("pot-move-typed"); tap("Move 200\u00A0caps to Company B")
+        assertEquals(mapOf(9L to 30_000L, 10L to 20_000L), state().summary.held); assertEquals(total, state().summary.total)
+        tap("Money"); find("Company A"); tap("Company A"); need("Company A to Company B"); need("200\u00A0caps went out"); picture("pot-moved"); tap("Move money"); tapLast("Bank"); need("adds to your total"); picture("pot-move-own")
+        tap("Type it exactly"); pad("100"); tap("Move 100\u00A0caps to Bank")
+        assertEquals(20_000L, state().summary.held[9L]); assertEquals(total + 10_000, state().summary.total); assertEquals(0L, state().summary.monthIncome)
+        // It is in the history of the bank, and can be put right from there.
+        tap("Money"); tap("Bank"); find("Company A to Bank"); tap("Company A to Bank"); need("How much was moved?"); picture("pot-move-fix"); press("Delete")
+        assertEquals(30_000L, state().summary.held[9L]); assertEquals(total, state().summary.total)
+        press("Back"); tap("Home"); say("move 50 from company b to cash"); picture("pot-move-said"); assertFalse(there("The same as at the start")); assertEquals(15_000L, state().summary.held[10L]); assertEquals(total + 5_000, state().summary.total)
+    }
+
+    /** One number to choose. Then it says what is left, what goes too fast, and it can be changed and stopped. */
+    @Test fun theBudget() {
+        usualLife(mapOf(Store.NO to "tour|tip.home|tip.ask|tip.money|tip.wheel|peek.settings")); show()
+        find("Want to keep some money?"); picture("budget-offer"); tap("Show me"); need("How much do you want to keep?"); picture("budget-choose")
+        tap("Use this budget"); need("Section by section"); picture("budget")
+        val b = state().budget; assertTrue("${b.keep}", b.keep!! > 0); assertEquals(b.easy, b.keep!!)
+        compose.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performTouchInput { down(center); repeat(12) { moveBy(Offset(0f, -40f)); advanceEventTime(20) }; up() }; settle(); picture("budget-more")
+        press("Back"); need("Your budget"); picture("budget-home"); tap("Safe to spend"); picture("budget-safe")
+        say("lunch 9"); need("for food"); picture("budget-receipt")
+        say("how is my budget"); need("left this month"); say("how much is left for food?"); need("left for food this month"); picture("budget-asked")
+        say("i want to save 100 a month"); need("a month. You can spend"); assertEquals(10_000L, state().settings.keep); picture("budget-said")
+        tap("Insights"); find("Worth knowing"); picture("budget-insights")
+        tap("Home"); press("Settings"); tap("Budget"); tap("Stop using it"); assertNull(state().settings.keep)
+    }
+
+    /** The first days there is nothing to go by yet, and it says so. */
+    @Test fun aBudgetTooEarly() {
+        life(opening + listOf(Entry(Kind.EXPENSE, 900, 1, category = Category.FOOD, note = "lunch", at = ago(3)))); show()
+        press("Settings"); picture("settings-budget"); tap("Budget"); need("Ready in"); picture("budget-early"); tap("Not known yet"); pad("2100"); tap("Save"); need("2,100")
+    }
+
+    /** Once, the settings unfold from their corner. Then they never do that again. */
+    @Test fun whereTheSettingsAre() {
+        usualLife(mapOf(Store.NO to "tour|tip.home|tip.ask|tip.money|tip.wheel|budget")); show()
+        need("Your settings are up here"); picture("peek"); tap("Got it"); assertFalse(there("Your settings are up here")); assertTrue(PEEK in state().settings.no)
     }
 
     @Test fun someoneWhoIsSlowerThanUsual() {

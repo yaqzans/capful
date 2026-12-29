@@ -43,6 +43,8 @@ Don't feel like typing? The number pad does the same with a few taps, and the bu
 - **A line you can drag.** Back to any day to see what you had, ahead to see what will be left after the bills.
 - **Places as blocks.** Cash, bank, savings, a wallet, gold in a drawer. Hold one and drop it on another to move money.
 - **A wheel** of where the month went. It spins, it ticks, and it stops somewhere.
+- **A budget with one slider.** Say how much you want to keep each month. It works out what you can spend on what from how you already spend, tells you what is left, and what to skip when it goes too fast.
+- **Money held for others.** A trip fund or a company's cash, apart from your own. It can move to another one or to your own account.
 - **People.** Who owes whom, paid back bit by bit, with a reminder and a message ready to send.
 - **Your own sections.** Rename them, throw them out, add new ones. It learns from what you put where.
 - **A weekly report** on the day you like, and your week starts when you say it does.

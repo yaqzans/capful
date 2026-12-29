@@ -10,7 +10,7 @@ import java.time.ZoneId
  * Answers questions about what has been written down: how much, when, how often, the biggest, who owes whom, what is coming,
  * and whether it is more than before. It only ever says what is in the entries.
  */
-class Ask(private val book: Book, private val entries: List<Entry>, private val summary: Summary, private val today: LocalDate, private val zone: ZoneId, private val bills: List<Bill> = emptyList()) {
+class Ask(private val book: Book, private val entries: List<Entry>, private val summary: Summary, private val today: LocalDate, private val zone: ZoneId, private val bills: List<Bill> = emptyList(), /** Only when there is one. */ private val budget: Budget? = null) {
     private val words = Words.of(book.money.code)
     private val money = book.money
     private val names by lazy { entries.mapNotNull { it.person }.distinctBy { it.lowercase() } }
@@ -73,6 +73,14 @@ class Ask(private val book: Book, private val entries: List<Entry>, private val 
         val pot = book.pots.filter { " ${it.name.lowercase()} " in line }.maxByOrNull { it.name.length }
         val has = { list: String -> list.split(" ").any { " $it " in line } }
 
+        // ---- the budget
+        if (budget != null && budget.ready) {
+            val kind = book.kinds.find { " ${it.label.lowercase()} " in line }
+            val part = kind?.let(budget::part)
+            if (part != null && part.plan > 0 && Regex(" (?:left|budget|can i (?:still )?spend|should i spend) ").containsMatchIn(line) && AFFORD_SUM.find(line) == null)
+                return (if (part.left >= 0) "${f(part.left)} left for ${part.kind.label.lowercase()} this month, of ${f(part.plan)}" else "${part.kind.label} is ${f(-part.left)} over this month's ${f(part.plan)}")
+            if (" budget " in line) return "${budget.verdict}. ${f(maxOf(budget.left, 0))} left this month, ${f(budget.aDay)} a day"
+        }
         if (AFFORD.containsMatchIn(line)) return afford(Regex("\\d[\\d.,]*").find(text)?.value?.trimEnd('.', ',')?.let(money::parse))
         if (pot != null) return "${f(summary.held[pot.id] ?: 0)} left in ${pot.name}"
 
@@ -262,6 +270,7 @@ class Ask(private val book: Book, private val entries: List<Entry>, private val 
         private val ASKING = Regex("^ (how much|how many|how often|what did|what do|who owes|what is|when did) |^ ?(can|could|should) i (afford|spend|buy)|how much can i spend|afford")
         /** These begin a question too, unless a sum comes with them. */
         private val LOOSELY = Regex("^ (?:how|who|when|where|which|what|did i|did \\p{L}+ (?:pay|give|return)|have i|am i|do i|does|has \\p{L}+ paid|show me|list|is my|are my|total|my balance|balance) ")
+        private val AFFORD_SUM = Regex("\\d")
         private val AFFORD = Regex(" (can|could|should) i (afford|spend|buy)|how much can i spend|how much should i spend|afford|safe to spend")
         private val DUE = Regex(" due | (?:next|upcoming|coming) (?:bills?|payments?) | bills? .*(?:coming|left|next|this month|this week) | what (?:bills?|do i (?:still )?have to pay)| when (?:do|must|should) i (?:have to )?pay | when is (?:the |my )?\\p{L}+(?: bill)? $")
         private val WHEN = Regex("^ when | last time | how long (?:ago|since) | when did | when was ")

@@ -22,7 +22,7 @@ android {
         targetSdk = 36
         // Goes up with every saved change. Some phones keep the old icon for as long as this number stays the same.
         versionCode = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim().toInt() + 100
-        versionName = "1.1"
+        versionName = "1.2"
     }
     if (signing.isNotEmpty()) {
         signingConfigs.create("own") {

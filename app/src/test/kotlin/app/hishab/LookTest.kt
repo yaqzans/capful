@@ -82,7 +82,7 @@ class LookTest : Screens() {
         show()
         picture("0-setup-0"); write("euro"); tap("Euro"); picture("0-setup-0b"); need("Count in Euro"); press("Clear"); find("US Dollar"); tap("US Dollar"); tap("Count in US Dollar")
         picture("0-setup-1")
-        tap("Bank"); tap("PayPal"); picture("0-setup-2")
+        tap("Bank"); tap("Mobile wallet"); picture("0-setup-2")
         tap("Next"); pad("340"); picture("0-setup-3"); tap("Next"); pad("4100"); tap("Next"); tap("Nothing"); picture("0-setup-4")
         tap("Cash"); picture("0-setup-5")
     }

@@ -36,6 +36,10 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
     /** The most someone wants to spend on one kind in a month, if they set that. */
     fun limit(kind: app.hishab.core.Category): Long? = values[limitKey(kind)]?.toLongOrNull()?.takeIf { it > 0 }
 
+    /** The budget: how much to keep each month, and what comes in when they said so. */
+    val keep: Long? = values[KEEP]?.toLongOrNull()
+    val income: Long? = values[INCOME]?.toLongOrNull()?.takeIf { it > 0 }
+
     /** The file backups go to, the last time that worked, and since when it has not. */
     val backupTo: String? = values[BACKUP_TO]?.ifEmpty { null }
 
@@ -55,6 +59,8 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
         fun dueKey(person: String) = "due." + person.trim().lowercase()
         fun limitKey(kind: app.hishab.core.Category) = LIMIT + kind.name
         const val LIMIT = "limit."
+        const val KEEP = "budget.keep"
+        const val INCOME = "budget.income"
         const val DAY = "theme.day"
         const val EVENING = "theme.evening"
         const val HIDDEN = Store.PHONE_ONLY + "hidden"

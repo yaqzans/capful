@@ -197,4 +197,15 @@ class LedgerTest {
         assertEquals(setOf("maya"), Ledger.giftsTo(all))
         assertEquals(emptySet<String>(), Ledger.giftsTo(all + Entry(Kind.LEND, 100, 1, person = "Maya", at = day(1, 14))))
     }
+
+    /** Between two pots nothing of one's own changes. To a place of one's own the total grows, and still it is no income. */
+    @Test fun heldMoneyMovesAround() {
+        val at = LocalDate.of(2026, 1, 3).atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
+        val book = Book(Money("USD", java.util.Locale.US), listOf(Account(1, "Cash", AccountType.CASH)), listOf(Account(9, "A", AccountType.HELD), Account(10, "B", AccountType.HELD)))
+        val all = listOf(Entry(Kind.OPENING, 1_000, 1, at = at), Entry(Kind.HELD_IN, 500, 9, at = at), book.move(200, 9, 10).copy(at = at), book.move(100, 9, 1).copy(at = at), book.move(30, 1, 10).copy(at = at))
+        val s = Ledger.summarize(all, LocalDate.of(2026, 1, 4), ZoneId.of("UTC"))
+        assertEquals(mapOf(9L to 200L, 10L to 230L), s.held); assertEquals(1_070L, s.total); assertEquals(0L to 0L, s.monthIncome to s.monthSpending)
+        assertEquals(listOf(false, true, true, false, false), all.map { it.aside })
+        assertEquals(listOf(9L to 10L, 9L to 1L, 1L to 10L), all.drop(2).map(book::ends))
+    }
 }

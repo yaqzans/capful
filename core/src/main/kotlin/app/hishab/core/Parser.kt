@@ -1387,9 +1387,23 @@ class Parser(
 
     // ---- "prize money sam 500", "got 5000 for prize money" ----
 
+    /** "move 200 from company a to company b", "company a to my bank 200", "put 50 from cash into the trip": from where, to where. */
+    private fun betweenPots(tokens: List<Token>): Pair<Long, Long>? {
+        val ends = tokens.indices.filter { tokens[it].pot != null || tokens[it].account != null }
+        if (ends.size != 2) return null
+        fun place(i: Int) = tokens[i].pot ?: tokens[i].account!!
+        fun before(i: Int) = tokens.take(i).lastOrNull { it.word !in setOf("my", "the", "our", "own") }?.word
+        val moved = tokens.any { it.word in MOVED }
+        val to = ends.singleOrNull { before(it) in setOf("to", "into", "onto") } ?: ends.singleOrNull { moved && before(it) == "in" } ?: return null
+        val from = ends.single { it != to }
+        if (!moved && before(from) != "from" && tokens.take(from).any { it.amount == null }) return null
+        return (place(from) to place(to)).takeIf { it.first != it.second }
+    }
+
     private fun held(tokens: List<Token>): Entry? {
         val pot = tokens.firstNotNullOfOrNull { it.pot } ?: return null
         val amount = tokens.singleOrNull { it.amount != null } ?: throw Unreadable("Add one amount at a time for ${book.name(pot)}.")
+        betweenPots(tokens)?.let { (from, to) -> return book.move(amount.amount!!, from, to) }
         val cameIn = amount.plus || tokens.any { it.word in words.received || it.word in words.income || it.word in setOf("sent", "deposited") && it != tokens.first() }
         if (cameIn) return Entry(Kind.HELD_IN, amount.amount!!, pot)
         val name = tokens.firstNotNullOfOrNull { it.person }
@@ -1769,12 +1783,13 @@ class Parser(
     private fun named(who: String) = known.count { it.equals(who, true) }
 
     companion object {
+        private val MOVED = "move moved moving transfer transferred transferring shift shifted send sent put took take pull pulled".split(" ").toSet()
         private val CHEAP = "CAPS USD CAD AUD NZD EUR GBP CHF SGD BND MYR AED SAR QAR PLN BRL CNY PEN BYN BGN RON GEL AZN BAM FJD BBD BSD BZD".split(" ").toSet()
 
         /** Reads the word lists ahead of time. Takes a moment, so not on the main thread. */
         fun warmUp() = Words.warmUp()
 
-        private val PLACE_NAMES: Map<String, ParseResult.NewPlace> =
+        internal val PLACE_NAMES: Map<String, ParseResult.NewPlace> =
             ("bKash,Nagad,PhonePe,GPay,Google Pay,Paytm,Easypaisa,JazzCash,eSewa,Khalti,GCash,GoPay,GrabPay,PayLah,TrueMoney,ZaloPay,Alipay,WeChat Pay,KakaoPay,Naver Pay,PayPay,Suica,MPesa,Airtel Money,MTN MoMo,OPay,PalmPay,SnapScan,Vodafone Cash," +
                 "PicPay,Mercado Pago,Nequi,Daviplata,Yape,PayPal,Venmo,Cash App,CashApp,Revolut,MobilePay,Vipps,Twint,Zelle,Payoneer,Monzo").split(",").associate { it.lowercase() to ParseResult.NewPlace(it, AccountType.WALLET) } +
                 "Visa,Mastercard,Amex".split(",").associate { it.lowercase() to ParseResult.NewPlace(it, AccountType.CREDIT) }

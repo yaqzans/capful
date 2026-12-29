@@ -40,6 +40,7 @@ private val Block.icon: Int
         Block.DAILY -> R.drawable.ic_bars
         Block.BILLS -> R.drawable.ic_repeat
         Block.HELD -> R.drawable.ic_lock
+        Block.BUDGET -> R.drawable.ic_savings
         Block.OWED -> R.drawable.ic_lend
         Block.DAYS -> R.drawable.ic_list
     }

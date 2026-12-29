@@ -83,7 +83,7 @@ abstract class Screens {
         dao.insert(entries.map { EntryRow(0, it.at, it.kind, it.amount, it.account, it.toAccount, it.fee, it.paidBack, it.paidBackAccount, it.category, it.person, it.note, it.picked) })
         bills.forEach { store.setBill(it) }
         // The hints have a test of their own.
-        (mapOf(Store.NO to "tour|tip.home|tip.ask|tip.money|tip.wheel") + settings + ("currency" to currency)).forEach { (k, v) -> store.set(k, v) }
+        (mapOf(Store.NO to "tour|tip.home|tip.ask|tip.money|tip.wheel|peek.settings|budget") + settings + ("currency" to currency)).forEach { (k, v) -> store.set(k, v) }
     }
 
     protected val opening = listOf(
@@ -140,7 +140,7 @@ abstract class Screens {
                     val reply by model.reply.collectAsState()
                     when (val s = screen) {
                         is Screen.Ready -> AppScreen(s.state, reply, model, "BDT", start = tab)
-                        Screen.Welcome -> SetupScreen("BDT", onDone = model::setUp)
+                        Screen.Welcome -> SetupScreen(onDone = model::setUp)
                         Screen.Loading -> Unit
                     }
                 }

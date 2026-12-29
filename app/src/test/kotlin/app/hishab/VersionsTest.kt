@@ -13,7 +13,7 @@ class VersionsTest : Screens() {
     private fun walk(name: String) {
         show()
         picture("versions/$name-1-start"); tap("Count in bottle caps"); tap("Bank"); tap("Next"); pad("50"); tap("Next"); pad("1200"); tap("Next"); tap("Cash")
-        settle(); picture("versions/$name-1-tour"); tapLast("Next"); compose.mainClock.advanceTimeBy(2_000); tapLast("Skip")
+        settle(); picture("versions/$name-1-tour"); tapLast("Next"); compose.mainClock.advanceTimeBy(2_000); tapLast("Skip"); settle(); picture("versions/$name-1-settings"); tap("Got it")
         need("You have"); say("lunch 12, bus 2 and lent Sam 20"); picture("versions/$name-2-said"); press("Close")
         press("Number pad"); pad("5"); tapLast("Food"); picture("versions/$name-3-pad"); saveIt()
         tap("Money"); picture("versions/$name-4-money"); tap("Insights"); picture("versions/$name-5-insights")

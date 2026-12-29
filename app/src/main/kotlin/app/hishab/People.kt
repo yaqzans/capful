@@ -63,7 +63,7 @@ internal enum class Deal(val title: (String) -> String, val button: String, val 
 internal fun LazyListScope.people(state: HomeState, open: (Over) -> Unit) {
     val s = state.summary
     val busy = (s.owed + s.owes).map { it.first.lowercase() }.toSet()
-    val others = state.entries.filter { it.person != null && it.person != Parser.FRIENDS && it.heldChange == 0L }.map { it.person!! }.plus(state.settings.added).distinctBy { it.lowercase() }.filter { it.lowercase() !in busy }
+    val others = state.entries.filter { it.person != null && it.person != Parser.FRIENDS && it.heldMoves.isEmpty() }.map { it.person!! }.plus(state.settings.added).distinctBy { it.lowercase() }.filter { it.lowercase() !in busy }
     item("give") {
         Section("Between you and people") {
             if (busy.isEmpty() && others.isEmpty()) Text("Lent someone money, or owe some? It stays here until it's paid back, bit by bit if you like.", Modifier.padding(start = Side, end = Side, bottom = 10.dp), colors.dim, style = Type.small)
@@ -162,7 +162,7 @@ internal fun PersonScreen(state: HomeState, who: String, actions: Actions, open:
             }
             if (history.isNotEmpty()) item {
                 Section("What happened") {
-                    history.forEach { e -> EntryRow(state, e, e == history.last(), day = true) { if (e.heldChange != 0L) open(Over.Pot(e.account)) else open(Over.Fix(e.id)) } }
+                    history.forEach { e -> EntryRow(state, e, e == history.last(), day = true) { if (e.aside) open(Over.Pot(e.account)) else open(Over.Fix(e.id)) } }
                 }
             }
             // With little to show there is room to say that all of this also works by just telling it.
@@ -250,16 +250,17 @@ internal fun GiveScreen(state: HomeState, person: String?, how: Deal?, onSave: (
 
 /** One pot of other people's money: what is left, and everything that came in or went out. */
 @Composable
-internal fun PotScreen(state: HomeState, pot: Account, actions: Actions, onClose: () -> Unit) {
+internal fun PotScreen(state: HomeState, pot: Account, actions: Actions, open: (Over) -> Unit, onClose: () -> Unit) {
     val money = state.book.money
     val left = state.summary.held[pot.id] ?: 0
-    val history = remember(state.entries, pot.id) { state.entries.filter { it.account == pot.id && it.heldChange != 0L } }
+    val history = remember(state.entries, pot.id) { state.entries.filter { pot.id in it.heldMoves } }
+    fun Entry.here() = heldMoves[pot.id] ?: 0
     var asking by remember { mutableStateOf<Entry?>(null) }
     var removing by remember { mutableStateOf(false) }
 
     asking?.let { entry ->
         PotAmount(
-            state, pot, entry,
+            state, entry,
             onSave = { if (entry.id == 0L) actions.add(listOf(it)) else actions.fix(entry, it); asking = null },
             onDelete = { actions.delete(entry); asking = null }, onClose = { asking = null },
         )
@@ -280,7 +281,7 @@ internal fun PotScreen(state: HomeState, pot: Account, actions: Actions, onClose
             BigButton("Money came in", Modifier.weight(1f), quiet = true) { asking = Entry(Kind.HELD_IN, 0, pot.id) }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 18.dp, bottom = 16.dp)) {
-            val came = history.filter { it.heldChange > 0 }; val went = history.filter { it.heldChange < 0 }
+            val came = history.filter { it.here() > 0 }; val went = history.filter { it.here() < 0 }
             if (history.isEmpty()) item {
                 Section("How it works") {
                     Item({ Tile(R.drawable.ic_money_in) }, "Write down who paid in", "Press “Money came in” each time somebody gives you some")
@@ -291,13 +292,14 @@ internal fun PotScreen(state: HomeState, pot: Account, actions: Actions, onClose
                 Column(Modifier.padding(start = Side, end = Side, bottom = 10.dp)) {
                     if (!state.settings.hidden) {
                         PartsBar(listOf(left.coerceAtLeast(0), went.sumOf { it.amount }))
-                        Text("${money.format(came.sumOf { it.heldChange })} came in" + (came.mapNotNull { it.person?.lowercase() }.distinct().size.takeIf { it > 0 }?.let { " from $it" } ?: "") + ", ${money.format(went.sumOf { it.amount })} handed out", Modifier.padding(top = 8.dp), colors.dim, style = Type.small)
+                        Text("${money.format(came.sumOf { it.here() })} came in" + (came.mapNotNull { it.person?.lowercase() }.distinct().size.takeIf { it > 0 }?.let { " from $it" } ?: "") + ", ${money.format(went.sumOf { it.amount })} ${if (went.any { it.toAccount != null }) "went out" else "handed out"}", Modifier.padding(top = 8.dp), colors.dim, style = Type.small)
                     }
                     val context = LocalContext.current
                     // Opens the phone's own share list. Nothing is sent until the owner picks someone and presses send.
                     Chips(Modifier.padding(top = 10.dp)) {
+                        if (left > 0) Chip("Move money", R.drawable.ic_swap) { open(Over.Move(from = pot.id)) }
                         Chip("Share the list", R.drawable.ic_message) {
-                            val lines = history.sortedBy { it.at }.joinToString("\n") { e -> "${state.sayDay(state.day(e))}: ${e.person ?: if (e.heldChange > 0) "Came in" else "Paid"} ${if (e.heldChange > 0) "+" else "−"}${money.format(e.amount)}" }
+                            val lines = history.sortedBy { it.at }.joinToString("\n") { e -> "${state.sayDay(state.day(e))}: ${e.person ?: if (e.toAccount != null) e.title(state.book) else if (e.here() > 0) "Came in" else "Paid"} ${if (e.here() > 0) "+" else "−"}${money.format(e.amount)}" }
                             runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${pot.name}\n$lines\nLeft: ${money.format(left)}"), null)) }
                         }
                     }
@@ -305,8 +307,8 @@ internal fun PotScreen(state: HomeState, pot: Account, actions: Actions, onClose
             }
             items(history, key = { it.id }) { e ->
                 Item(
-                    { Mark(e) }, if (e.heldChange > 0 && e.person != null) "${e.person} paid in" else e.title(state.book), state.sayDay(state.day(e)), if (state.settings.hidden) HIDDEN else if (e.heldChange > 0) money.formatSigned(e.heldChange) else money.format(e.amount),
-                    color = if (e.heldChange > 0) colors.good else colors.text, last = e == history.last(), label = "Change", onClick = { asking = e },
+                    { Mark(e) }, if (e.here() > 0 && e.person != null) "${e.person} paid in" else e.title(state.book), state.sayDay(state.day(e)), if (state.settings.hidden) HIDDEN else if (e.here() > 0) money.formatSigned(e.here()) else money.format(e.amount),
+                    color = if (e.here() > 0) colors.good else colors.text, last = e == history.last(), label = "Change", onClick = { asking = e },
                 )
             }
         }
@@ -314,22 +316,25 @@ internal fun PotScreen(state: HomeState, pot: Account, actions: Actions, onClose
 }
 
 @Composable
-private fun PotAmount(state: HomeState, pot: Account, entry: Entry, onSave: (Entry) -> Unit, onDelete: () -> Unit, onClose: () -> Unit) {
+internal fun PotAmount(state: HomeState, entry: Entry, onSave: (Entry) -> Unit, onDelete: () -> Unit, onClose: () -> Unit) {
     val money = state.book.money
-    val out = entry.kind == Kind.HELD_OUT
+    val out = entry.kind != Kind.HELD_IN
+    val pot = entry.account
+    // Between two places there is nobody to name.
+    val ends = state.book.ends(entry)
     var text by rememberSaveable { mutableStateOf(if (entry.amount > 0) money.toTyped(entry.amount) else "") }
     var name by rememberSaveable { mutableStateOf(entry.person.orEmpty()) }
     BackHandler(onBack = onClose)
     val amount = money.parse(text) ?: 0
     // While fixing an old entry, its own amount is still there to give.
-    val left = (state.summary.held[pot.id] ?: 0) + (if (out) entry.amount else 0)
+    val left = (state.summary.held[pot] ?: 0) + (if (out) entry.amount else 0)
     AskAmount(
-        if (out) "How much did they get?" else "How much came in?", money, text, { text = it }, "Save",
+        if (ends != null) "How much was moved?" else if (out) "How much did they get?" else "How much came in?", money, text, { text = it }, "Save",
         { onSave(entry.copy(amount = amount, person = name.trim().ifEmpty { null })) }, onClose,
-        hint = if (!out) "Into ${pot.name}" else if (amount > left) "That's more than the ${money.format(left)} left" else "${money.format(left)} left in ${pot.name}",
+        hint = if (ends != null) "From ${state.book.name(ends.first)} to ${state.book.name(ends.second)}" else if (!out) "Into ${state.book.name(pot)}" else if (amount > left) "That's more than the ${money.format(left)} left" else "${money.format(left)} left in ${state.book.name(pot)}",
         enabled = amount > 0,
         corner = { if (entry.id != 0L) IconButton(R.drawable.ic_trash, "Delete", color = colors.bad, onClick = onDelete) },
-    ) { NameField(name, if (out) "Who got it? You can skip this" else "Who paid it? You can skip this", Modifier.padding(bottom = 12.dp)) { name = it } }
+    ) { if (ends == null) NameField(name, if (out) "Who got it? You can skip this" else "Who paid it? You can skip this", Modifier.padding(bottom = 12.dp)) { name = it } }
 }
 
 @Composable

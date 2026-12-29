@@ -361,11 +361,11 @@ val AccountType.icon: Int
     }
 
 val Entry.icon: Int
-    @DrawableRes get() = when (kind) {
+    @DrawableRes get() = if (heldMoves.isNotEmpty() && toAccount != null) R.drawable.ic_swap else when (kind) {
         Kind.EXPENSE -> category.icon
         Kind.INCOME, Kind.REPAY, Kind.HELD_IN, Kind.BORROW -> R.drawable.ic_money_in
         Kind.LEND, Kind.OLD_LOAN, Kind.OLD_DEBT, Kind.HELD_OUT, Kind.GIVE_UP, Kind.PAY_BACK -> R.drawable.ic_lend
-        Kind.TRANSFER -> R.drawable.ic_swap
+        Kind.TRANSFER, Kind.HELD_MOVE -> R.drawable.ic_swap
         Kind.CORRECTION, Kind.OPENING -> R.drawable.ic_pencil
     }
 

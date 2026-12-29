@@ -81,6 +81,7 @@ internal fun SettingsScreen(state: HomeState, actions: Actions, open: (Over) -> 
             val monthly = state.bills.sumOf { it.perMonth }
             Card {
             Item({ Tile(R.drawable.ic_wallet, nth = 0) }, "What you pay with", state.usually(), arrow = true, onClick = { open(Over.Rules) })
+            Item({ Tile(R.drawable.ic_savings, nth = 6) }, "Budget", state.settings.keep?.let { if (s.hidden) "On" else "Keeping ${state.book.money.format(it)} a month" } ?: "Pick how much to keep, the rest is worked out", arrow = true, onClick = { open(Over.Budget) })
             Item({ Tile(R.drawable.ic_repeat, nth = 1) }, "Monthly bills", if (monthly > 0) "${state.book.money.format(monthly)} a month" else "Rent, Netflix, phone", arrow = true, onClick = { open(Over.Bills) })
             Item({ Tile(R.drawable.ic_own_tag, nth = 2) }, "Sections", state.book.kinds.let { k -> k.take(4).joinToString(", ") { it.label } + if (k.size > 4) " and ${k.size - 4} more" else "" }, arrow = true, onClick = { open(Over.Sections) })
             Item({ Tile(R.drawable.ic_list, nth = 3) }, "Home screen", "What is on it, and where", arrow = true, onClick = { open(Over.Arrange) })

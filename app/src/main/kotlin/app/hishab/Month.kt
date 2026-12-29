@@ -138,11 +138,18 @@ internal fun under(state: HomeState, day: Ahead.Day, from: Int): String {
     if (state.settings.hidden) return " "
     val money = state.book.money
     return when {
-        from < 0 -> if (day.spent > 0) "${money.format(day.spent)} spent that day" else "Nothing spent that day"
-        from > 0 -> if (state.ahead.everyday > 0) "After bills, and about ${money.format(state.ahead.everyday / money.one * money.one)} a day" else "After the bills on your list"
+        from < 0 -> if (day.spent > 0) "${money.format(day.spent)} spent that day" + state.ahead.times(day).let { if (it >= 2) ", $it times an ordinary one" else "" } else "Nothing spent that day"
+        from > 0 -> if (state.ahead.everyday > 0) {
+            // With a budget: what keeping to it would leave on that day.
+            val more = if (state.settings.keep != null && state.budget.ready) (state.ahead.everyday - state.budget.aDay) * from / money.one * money.one else 0
+            if (more > 0) "On budget you'd have ${money.format(more)} more by then" else "After bills, and about ${money.format(state.ahead.everyday / money.one * money.one)} a day"
+        } else "After the bills on your list"
+        state.ahead.empty != null -> "At this pace it runs out ${state.sayDay(state.ahead.empty!!).let { if (it == "Tomorrow") "tomorrow" else "around $it" }}"
+        state.settings.keep != null && state.budget.ready -> state.budget.verdict
         else -> {
             val change = state.summary.monthIncome - state.summary.monthSpending
-            if (change == 0L) "The same as at the start of the month" else "${if (change > 0) "Up" else "Down"} ${money.format(abs(change))} this month"
+            // Loans and held money change the total without being earned or spent.
+            if (change == 0L) (if (state.summary.monthChange == 0L) "The same as at the start of the month" else if (state.summary.monthSpending == 0L) "Nothing spent this month" else "As much came in as you spent this month") else "${if (change > 0) "Up" else "Down"} ${money.format(abs(change))} this month"
         }
     }
 }
@@ -173,9 +180,9 @@ internal fun MonthGraph(state: HomeState, days: List<Ahead.Day>, now: Int, at: I
             .pointerInput(slots) { detectHorizontalDragGestures({ onHold(true); choose(it.x, size.width) }, { onHold(false) }, { onHold(false) }) { change, _ -> change.consume(); choose(change.position.x, size.width) } },
     ) {
         // Everything that stays the same while dragging is drawn once and kept. Only the handle moves.
-        Lines(days, now, empty)
+        Lines(days, now, empty, state.ahead.dear)
         // The first days there is hardly a line yet. It says what is going to be here instead of leaving a hole.
-        if (now < 2 && at == now) Text("Your line starts here and grows with every day.", Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = Side).width(176.dp), colors.heroDim, style = Type.small, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        if (now < 2 && at == now && roomy()) Text("Your line starts here and grows with every day.", Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = Side).width(176.dp), colors.heroDim, style = Type.small, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         Canvas(Modifier.fillMaxSize()) {
             val here = plan.x(at, size.width)
             val up = plan.y(at, this)
@@ -206,6 +213,8 @@ private class Plan(private val days: List<Ahead.Day>, private val empty: Int) {
 
     fun x(i: Int, width: Float) = (i + empty + 0.5f) * (width / (days.size + empty))
     fun y(i: Int, unit: Density) = with(unit) { 16.dp.toPx() + (1 - (days[i].total - low) / span) * 78.dp.toPx() }
+    /** Where zero is, when the line goes through it. */
+    fun zero(unit: Density): Float? = with(unit) { if (low < 0 && low + span > 0) 16.dp.toPx() + (1 + low / span) * 78.dp.toPx() else null }
     fun bar(draw: DrawScope, i: Int, color: Color) = with(draw) {
         val spent = days[i].spent
         val tall = if (spent == 0L) 3.dp.toPx() else 6.dp.toPx() + sqrt(spent.toFloat()) / most * 56.dp.toPx()
@@ -216,7 +225,7 @@ private class Plan(private val days: List<Ahead.Day>, private val empty: Int) {
 }
 
 @Composable
-private fun Lines(days: List<Ahead.Day>, now: Int, empty: Int) {
+private fun Lines(days: List<Ahead.Day>, now: Int, empty: Int, dear: Long) {
     val drawn = remember { Animatable(0f) }
     LaunchedEffect(Unit) { drawn.animateTo(1f, tween(800, easing = Settle)) }
     val c = colors
@@ -229,12 +238,19 @@ private fun Lines(days: List<Ahead.Day>, now: Int, empty: Int) {
             val next = if (now < days.lastIndex) line(now, days.lastIndex) else null
             val solid = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             val dotted = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 6.dp.toPx())))
+            // At most three: when everything stands out, nothing does.
+            val out = if (dear <= 0) emptySet() else (0..now.coerceAtMost(days.lastIndex)).filter { days[it].spent >= dear }.sortedByDescending { days[it].spent }.take(3).toSet()
             onDrawBehind {
                 clipRect(right = size.width * drawn.value) {
                     drawPath(area, c.heroArea)
-                    for (i in days.indices) if (i <= now || days[i].spent > 0) plan.bar(this, i, if (i > now) c.heroSoon else c.heroBar)
+                    for (i in days.indices) if (i <= now || days[i].spent > 0) plan.bar(this, i, if (i > now) c.heroSoon else if (i in out) c.heroLine else c.heroBar)
                     drawPath(past, c.heroLine, style = solid)
                     if (next != null) drawPath(next, c.heroLine, style = dotted)
+                    // Where nothing is left: a line to see it by, and what is under it in red.
+                    plan.zero(this)?.let { zero ->
+                        drawRect(c.heroBar, Offset(0f, zero), Size(size.width, 1.dp.toPx()))
+                        if (next != null) clipRect(top = zero) { drawPath(next, c.bad, style = dotted) }
+                    }
                     // The day the money comes in again.
                     days.forEachIndexed { i, d -> if (i > now && d.coming.any { it.amount > 0 }) { drawCircle(c.heroLine, 5.dp.toPx(), Offset(plan.x(i, size.width), plan.y(i, this))); drawCircle(c.hero, 2.4.dp.toPx(), Offset(plan.x(i, size.width), plan.y(i, this))) } }
                 }
@@ -251,7 +267,7 @@ internal fun Strip(state: HomeState, day: Ahead.Day) {
     val byDay = remember(state.entries) { state.entries.groupBy(state::day) }
     val things = remember(byDay, day) {
         if (day.date > state.today) day.coming.map { it.name to (if (it.amount > 0) "+" else "") + money.plain(abs(it.amount)) }
-        else byDay[day.date].orEmpty().filter { it.kind != Kind.OPENING && it.kind != Kind.OLD_LOAN && it.kind != Kind.OLD_DEBT && it.heldChange == 0L }
+        else byDay[day.date].orEmpty().filter { it.kind != Kind.OPENING && it.kind != Kind.OLD_LOAN && it.kind != Kind.OLD_DEBT && !it.aside }
             .sortedByDescending { abs(it.amount) }.map { it.title(state.book) to (if (it.sum(state).second) "+" else "") + money.plain(if (it.spending > 0) it.spending else abs(it.amount)) }
     }
     // How many letters fit beside each other here.
@@ -298,7 +314,7 @@ internal fun Glance(state: HomeState) {
                 BoxWithConstraints(Modifier.height(with(LocalDensity.current) { Type.glance.lineHeight.toDp() }), Alignment.CenterStart) { Text(amount, color = ink, style = Type.glance.let { g -> g.copy(fontSize = minOf(g.fontSize.value, maxWidth.value / (amount.length * 0.56f * letters)).coerceAtLeast(13f).sp) }, maxLines = 1) }
                 Text(more, color = ink, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            val safe = f(rolling(a.aDay, money.one)); val perDay = if (a.payday != null) "a day to payday" else "a day, this month"
+            val safe = f(rolling(state.safe, money.one)); val perDay = if (state.safe < a.aDay) "a day, on budget" else if (a.payday != null) "a day to payday" else "a day, this month"
             val low = a.lowest?.let { f(rolling(it.total / money.one * money.one, money.one)) }; val spent = f(rolling(state.summary.todaySpending, if (state.summary.todaySpending % money.one == 0L) money.one else 1))
             if (roomy()) {
                 figure(0, "Safe to spend", safe, perDay, Modifier.weight(1.3f))
@@ -326,7 +342,10 @@ internal fun Glance(state: HomeState) {
                 0 -> {
                     sum("In the places you pay from", f(a.spendable))
                     if (a.due > 0) sum("Bills before $target", "−" + f(a.due))
-                    sum("Shared over $nights", f(a.aDay) + " a day", true)
+                    if (state.safe < a.aDay) {
+                        sum("That could be", f(a.aDay) + " a day")
+                        sum("To keep ${f(state.settings.keep ?: 0)} this month", f(state.safe) + " a day", true)
+                    } else sum("Shared over $nights", f(a.aDay) + " a day", true)
                 }
                 1 -> {
                     sum("You have now", f(state.summary.total))

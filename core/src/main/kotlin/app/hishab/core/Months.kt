@@ -24,7 +24,7 @@ object Months {
     /** The last [count] months with anything in them, oldest first, and always the current one. */
     fun view(entries: List<Entry>, today: LocalDate, zone: ZoneId, count: Int = 12): List<MonthView> {
         val now = YearMonth.from(today)
-        val by = entries.filter { it.kind != Kind.OPENING && it.kind != Kind.OLD_LOAN && it.kind != Kind.OLD_DEBT && it.heldChange == 0L }
+        val by = entries.filter { it.kind != Kind.OPENING && it.kind != Kind.OLD_LOAN && it.kind != Kind.OLD_DEBT && !it.aside }
             .groupBy { YearMonth.from(Instant.ofEpochMilli(it.at).atZone(zone)) }
         val first = by.keys.minOrNull()?.let { maxOf(it, now.minusMonths(count - 1L)) } ?: now
         // Which part of a repayment is income depends on what was lent before it.

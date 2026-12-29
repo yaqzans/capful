@@ -50,7 +50,7 @@ object Ledger {
         for (e in ordered) {
             e.movements.forEach { (account, minor) -> accounts.merge(account, minor, Long::plus) }
 
-            if (e.heldChange != 0L) held.merge(e.account, e.heldChange, Long::plus)
+            e.heldMoves.forEach { (pot, minor) -> held.merge(pot, minor, Long::plus) }
 
             var earned = 0L
             var lent = 0L
@@ -88,6 +88,7 @@ object Ledger {
                     new[key] = (new[key] ?: 0) - e.fee
                     lent = e.fee // It was already counted as gone when it was lent.
                 }
+                Kind.HELD_IN, Kind.HELD_OUT -> lent = e.totalChange
                 Kind.INCOME -> earned = e.amount
                 // Finding more than expected is money in, or the month wouldn't add up.
                 Kind.CORRECTION -> earned = maxOf(0, e.amount)
@@ -237,7 +238,8 @@ fun Entry.describe(book: Book): String {
         Kind.BORROW -> "Borrow $money from $person"
         Kind.PAY_BACK -> "Pay $person back $money"
         Kind.GIVE_UP -> "$person won't pay back $money"
-        Kind.HELD_IN -> "$money into $from, held for others"
-        Kind.HELD_OUT -> "Pay ${person ?: "out"} $money from $from"
+        Kind.HELD_MOVE -> "$money from $from to ${book.name(toAccount)}"
+        Kind.HELD_IN -> if (toAccount != null) "$money from ${book.name(toAccount)} to $from" else "$money into $from, held for others"
+        Kind.HELD_OUT -> if (toAccount != null) "$money from $from to ${book.name(toAccount)}" else "Pay ${person ?: "out"} $money from $from"
     }
 }

@@ -18,6 +18,9 @@ enum class AccountType {
     val spendable: Boolean get() = this != SAVINGS && this != THING && this != HELD
 }
 
+/** What a wallet app is called until someone gives it its own name. No brands to pick from: they would make this an app for one country. */
+const val PLAIN_WALLET = "Mobile wallet"
+
 /** Somewhere money is kept. People name their own: "bKash", "PayPal", "Holiday jar". */
 data class Account(val id: Long, val name: String, val type: AccountType)
 
@@ -77,9 +80,16 @@ enum class Kind {
     /** Gap found when counting an account. [Entry.amount] is negative if money was missing. */
     CORRECTION,
 
-    /** Other people's money coming into a pot, and going out to someone. [Entry.account] is the pot. */
+    /**
+     * Other people's money coming into a pot, and going out to someone. [Entry.account] is the pot. With a [Entry.toAccount] the
+     * other side is a place of the owner's own: where it went, or where it came from. The total changes, but like a loan it is
+     * neither income nor spending.
+     */
     HELD_IN,
     HELD_OUT,
+
+    /** From one pot ([Entry.account]) to another ([Entry.toAccount]). Nothing of the owner's changes. */
+    HELD_MOVE,
 
     /** A loan that will never come back. [Entry.fee] is the part that was once in the total, so it is spending now. */
     GIVE_UP,
@@ -94,7 +104,7 @@ data class Entry(
     val kind: Kind,
     val amount: Long,
     val account: Long,
-    /** Destination of a TRANSFER. */
+    /** Destination of a TRANSFER, and the other side when held money moves. */
     val toAccount: Long? = null,
     /** Taken from [account] on top of a TRANSFER. This part is spending. */
     val fee: Long = 0,
@@ -117,7 +127,9 @@ data class Entry(
                 if (minor != 0L) m[account] = (m[account] ?: 0) + minor
             }
             when (kind) {
-                Kind.OLD_LOAN, Kind.OLD_DEBT, Kind.HELD_IN, Kind.HELD_OUT, Kind.GIVE_UP -> Unit
+                Kind.OLD_LOAN, Kind.OLD_DEBT, Kind.HELD_MOVE, Kind.GIVE_UP -> Unit
+                Kind.HELD_IN -> toAccount?.let { move(it, -amount) }
+                Kind.HELD_OUT -> toAccount?.let { move(it, amount) }
                 Kind.OPENING, Kind.INCOME, Kind.REPAY, Kind.CORRECTION, Kind.BORROW -> move(account, amount)
                 Kind.LEND, Kind.PAY_BACK -> move(account, -amount)
                 Kind.EXPENSE -> {
@@ -132,13 +144,19 @@ data class Entry(
             return m
         }
 
-    /** How much a pot of other people's money gained or lost. */
-    val heldChange: Long
+    /** How much each pot of other people's money gained or lost. */
+    val heldMoves: Map<Long, Long>
         get() = when (kind) {
-            Kind.HELD_IN -> amount
-            Kind.HELD_OUT -> -amount
-            else -> 0
+            Kind.HELD_IN -> mapOf(account to amount)
+            Kind.HELD_OUT -> mapOf(account to -amount)
+            Kind.HELD_MOVE -> if (toAccount == null || toAccount == account) emptyMap() else mapOf(account to -amount, toAccount to amount)
+            else -> emptyMap()
         }
+
+    val heldChange: Long get() = heldMoves.values.sum()
+
+    /** Only about other people's money: nothing of the owner's own changed, so it stays out of their history and their days. */
+    val aside: Boolean get() = heldMoves.isNotEmpty() && movements.isEmpty()
 
     val totalChange: Long get() = movements.values.sum()
 
@@ -187,6 +205,20 @@ data class Learned(val category: Category? = null, val account: Long? = null)
 /** The currency and accounts everything else is read and written with. */
 data class Book(val money: Money, val accounts: List<Account>, /** Other people's money. */ val pots: List<Account> = emptyList(), /** What the owner says they usually pay with. */ val main: Long? = null, /** Places no longer used. Only their names still matter. */ val closed: List<Account> = emptyList(),
     /** Sections the owner opened or renamed. */ val sections: List<OwnSection> = emptyList(), /** The ones from the start that they don't want. */ val without: Set<Category> = emptySet()) {
+    /** Money going from one place to another, whether they are the owner's own or hold other people's money. */
+    fun move(amount: Long, from: Long, to: Long): Entry {
+        val (out, into) = listOf(from, to).map { id -> pots.any { it.id == id } }
+        return when {
+            out && into -> Entry(Kind.HELD_MOVE, amount, from, toAccount = to, picked = true)
+            out -> Entry(Kind.HELD_OUT, amount, from, toAccount = to, picked = true)
+            into -> Entry(Kind.HELD_IN, amount, to, toAccount = from, picked = true)
+            else -> Entry(Kind.TRANSFER, amount, from, toAccount = to, picked = true)
+        }
+    }
+
+    /** From where to where, for anything that moved between two places. */
+    fun ends(e: Entry): Pair<Long, Long>? = e.toAccount?.let { if (e.kind == Kind.HELD_IN) it to e.account else e.account to it }
+
     /** Every section there is now, in the order they are offered. */
     val kinds: List<Category> by lazy {
         val renamed = sections.map { it.kind }.filter { it.base != it }

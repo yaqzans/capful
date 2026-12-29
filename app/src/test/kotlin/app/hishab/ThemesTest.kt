@@ -103,7 +103,7 @@ class ThemesTest : Screens() {
         tap("Lend"); look("lend"); leave()
         tap("Borrow"); look("borrow"); leave()
         find("Sam"); look("money-people"); tap("Sam"); look("person"); tap("Paid you back"); look("person-paid"); leave(); press("Back")
-        find("Prize money"); tap("Prize money"); look("pot"); press("Back")
+        find("Prize money"); tap("Prize money"); look("pot"); tapLast("Move money"); look("pot-move"); press("Back"); press("Back")
         up(); top(); drag("Bank", "Cash"); look("dragged"); press("Back")
 
         }
@@ -127,7 +127,8 @@ class ThemesTest : Screens() {
         // Settings, every page.
         up(); top(); press("Settings"); look("settings"); down(); look("settings-more"); up()
         for (page in listOf("What you pay with", "Monthly bills", "Home screen", "Backup", "Currency")) { tap(page); look("settings-" + page.lowercase().replace(' ', '-')); press("Back") }
-        press("Back"); need("Today")
+        tap("Budget"); look("budget-choose"); tap("Use this budget"); look("budget"); down(); look("budget-more"); up(); press("Back")
+        press("Back"); need("Today"); find("Your budget"); look("home-budget")
         }
 
         java.io.File("build/screens/$folder/problems.txt").writeText(wrong.joinToString("\n"))

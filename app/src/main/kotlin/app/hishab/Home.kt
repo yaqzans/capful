@@ -71,6 +71,7 @@ internal fun HomeTab(state: HomeState, reply: Reply?, actions: Actions, typed: S
             on.forEach { block ->
                 when (block) {
                     Block.LINE -> Unit
+                    Block.BUDGET -> item(block) { BudgetCard(state, actions, open) }
                     Block.PLACES -> item(block) { Places(state, open) }
                     Block.DAYS -> if (used) item(block) { Latest(state, open) { look(Looking()) } }
                     Block.RING -> if (state.summary.monthSpending > 0) item(block) { SpentThisMonth(state) { go(Tab.INSIGHTS) } }
@@ -232,7 +233,7 @@ internal fun EntryRow(state: HomeState, e: Entry, last: Boolean = false, day: Bo
 
 @Composable
 private fun Latest(state: HomeState, open: (Over) -> Unit, onAll: () -> Unit) {
-    val some = remember(state.entries) { state.entries.filter { it.kind != Kind.OPENING && it.kind != Kind.OLD_LOAN && it.kind != Kind.OLD_DEBT && it.heldChange == 0L }.take(5) }
+    val some = remember(state.entries) { state.entries.filter { it.kind != Kind.OPENING && it.kind != Kind.OLD_LOAN && it.kind != Kind.OLD_DEBT && !it.aside }.take(5) }
     Section("Latest", action = "See all" to onAll) {
         // A new line rises out of the text box into its place, and one that is taken back folds away.
         val rows = remember { mutableListOf<Pair<Entry, MutableTransitionState<Boolean>>>() }

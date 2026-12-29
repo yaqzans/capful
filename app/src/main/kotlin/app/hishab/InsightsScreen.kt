@@ -105,6 +105,7 @@ internal fun InsightsTab(state: HomeState, actions: Actions, open: (Over) -> Uni
                 }
             }
         }
+        if (state.budget.ready || state.settings.keep != null) item("budget") { BudgetInsight(state, open) }
         item("know") { WorthKnowing(state, actions, open, onLook) }
         if (m.kinds.isNotEmpty() && m.kinds[on].first != null) item("less") { SpendLess(state, months, m.kinds[on].first!!, actions) }
         if (state.entries.any { it.spending > 0 }) item("months") {
@@ -142,6 +143,17 @@ internal fun InsightsTab(state: HomeState, actions: Actions, open: (Over) -> Uni
                 }
             }
         }
+    }
+}
+
+/** The budget next to where the money went. Always here, also after "Not now". */
+@Composable
+private fun BudgetInsight(state: HomeState, open: (Over) -> Unit) = Section("Your budget", action = (if (state.settings.keep == null) "Make one" else "Open") to { open(Over.Budget) }) {
+    val b = state.budget
+    if (b.keep == null) Text("Say how much you want to keep each month, and it works out what you can spend on what.", Modifier.padding(horizontal = Side), colors.dim, style = Type.small)
+    else {
+        val a = b.advice.firstOrNull()
+        Item({ Tile(a?.kind?.icon ?: R.drawable.ic_check) }, if (state.settings.hidden) (if (b.good) "On budget" else "A bit fast so far") else b.verdict, if (state.settings.hidden) "" else a?.let { "${it.title}. ${it.what}" } ?: "Nothing to do. Carry on like this.", last = true, onClick = { open(Over.Budget) })
     }
 }
 

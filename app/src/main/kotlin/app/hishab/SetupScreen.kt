@@ -61,14 +61,7 @@ data class NewAccount(val name: String, val type: AccountType, val amount: Long,
 
 data class Setup(val currency: String, val accounts: List<NewAccount>, val owed: List<Pair<String, Long>> = emptyList(), val owes: List<Pair<String, Long>> = emptyList())
 
-/** Wallet apps by the money of the country they are used in. Only names to pick from; anyone can type their own. */
-private val WALLETS = mapOf(
-    "BDT" to "bKash,Nagad,Rocket", "INR" to "PhonePe,Google Pay,Paytm", "PKR" to "Easypaisa,JazzCash", "NPR" to "eSewa,Khalti", "LKR" to "FriMi,Genie",
-    "PHP" to "GCash,Maya", "IDR" to "GoPay,OVO,DANA", "MYR" to "Touch 'n Go,GrabPay", "SGD" to "GrabPay,PayLah", "THB" to "TrueMoney", "VND" to "MoMo,ZaloPay", "CNY" to "Alipay,WeChat Pay",
-    "KRW" to "KakaoPay,Naver Pay", "JPY" to "PayPay,Suica", "KES" to "M-Pesa,Airtel Money", "TZS" to "M-Pesa,Tigo Pesa", "UGX" to "MTN MoMo,Airtel Money", "GHS" to "MTN MoMo", "NGN" to "OPay,PalmPay",
-    "ZAR" to "SnapScan,Capitec Pay", "EGP" to "Vodafone Cash", "BRL" to "PicPay,Mercado Pago", "MXN" to "Mercado Pago", "ARS" to "Mercado Pago", "COP" to "Nequi,Daviplata", "PEN" to "Yape,Plin",
-    "USD" to "PayPal,Venmo,Cash App", "CAD" to "PayPal", "GBP" to "PayPal,Revolut", "EUR" to "PayPal,Revolut", "PLN" to "PayPal,Revolut", "SEK" to "Swish,PayPal", "DKK" to "MobilePay", "NOK" to "Vipps", "CHF" to "Twint", "TRY" to "Papara",
-)
+internal const val WALLET = app.hishab.core.PLAIN_WALLET
 
 /** Something to keep money in that can be ticked. */
 private class Offer(val name: String, val type: AccountType, val detail: String = "")
@@ -80,7 +73,7 @@ private const val WHERE = 1
 
 /** What do you count in, where do you keep it, how much is there, and done. Nothing is assumed: someone with only cash sees only cash. */
 @Composable
-fun SetupScreen(local: String?, locale: Locale = Locale.getDefault(), onRestore: (Uri) -> Unit = {}, onGoogle: () -> Unit = {}, onDone: (Setup) -> Unit) {
+fun SetupScreen(locale: Locale = Locale.getDefault(), onRestore: (Uri) -> Unit = {}, onGoogle: () -> Unit = {}, onDone: (Setup) -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(START) }
     var currency by rememberSaveable { mutableStateOf(Currencies.CAPS) }
     // Names of the ticked places, in the order they are asked about.
@@ -88,11 +81,13 @@ fun SetupScreen(local: String?, locale: Locale = Locale.getDefault(), onRestore:
     val own = rememberSaveable(saver = strings) { mutableStateListOf() }
     val amounts = rememberSaveable(saver = strings) { mutableStateListOf(*Array(40) { "" }) }
     var naming by rememberSaveable { mutableStateOf(false) }
+    var wallet by rememberSaveable { mutableStateOf(WALLET) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
-    val offers = remember(local, currency, own.toList()) {
+    val offers = remember(wallet, own.toList()) {
         listOf(Offer("Cash", AccountType.CASH, "In your pocket or purse"), Offer("Bank", AccountType.BANK, "An account or a debit card")) +
-            WALLETS[if (currency == Currencies.CAPS) local else currency].orEmpty().ifEmpty { "PayPal" }.split(",").map { Offer(it, AccountType.WALLET) } +
+            Offer(wallet, AccountType.WALLET, "An app or a card you load money on") +
             Offer("Savings", AccountType.SAVINGS, "Put away, not for every day") + Offer("Credit card", AccountType.CREDIT, "You pay it off later") + Offer("Gold", AccountType.THING, "Or something else worth money") + own.map { Offer(it, AccountType.WALLET) }
     }
     val money = remember(currency) { Money(currency, locale) }
@@ -102,7 +97,7 @@ fun SetupScreen(local: String?, locale: Locale = Locale.getDefault(), onRestore:
     fun finish(main: Int) = onDone(Setup(currency, places.mapIndexed { i, o -> NewAccount(o.name, o.type, minor(amounts[offers.indexOf(o)]), main = i == main) }))
     // Savings and cards that are paid off later are seldom what someone reaches for.
     val payable = places.filter { it.type.spendable }
-    BackHandler(step > START || naming) { if (naming) naming = false else go(step - 1) }
+    BackHandler(step > START || naming || renaming) { if (naming) naming = false else if (renaming) renaming = false else go(step - 1) }
 
     var before by rememberSaveable { mutableStateOf(false) }
     if (before) {
@@ -117,6 +112,12 @@ fun SetupScreen(local: String?, locale: Locale = Locale.getDefault(), onRestore:
         val taken = offers.any { it.name.equals(name.trim(), ignoreCase = true) }
         return AskName(if (taken) "That one is already on the list" else "What is it called?", name, { name = it }, "Add it", { naming = false }, !taken, "Its name") {
             own += name.trim(); picked += name.trim(); name = ""; naming = false
+        }
+    }
+    if (renaming) {
+        val taken = offers.any { it.name != wallet && it.name.equals(name.trim(), ignoreCase = true) }
+        return AskName(if (taken) "That one is already on the list" else "What do you call it?", name, { name = it }, "Save", { renaming = false }, !taken, "Its name") {
+            picked[picked.indexOf(wallet)] = name.trim(); wallet = name.trim(); name = ""; renaming = false
         }
     }
     AnimatedContent(step, Modifier.fillMaxSize().background(colors.ground), transitionSpec = {
@@ -146,12 +147,15 @@ fun SetupScreen(local: String?, locale: Locale = Locale.getDefault(), onRestore:
             val at = offers.indexOf(o)
             val last = step == places.size + 1 && payable.size < 2
             AskAmount(
-                when (o.type) { AccountType.CASH -> "How much cash do you have?"; AccountType.CREDIT -> "How much do you owe on it?"; AccountType.BANK -> "How much is in the bank?"; AccountType.SAVINGS -> "How much have you saved?"; AccountType.THING -> "What is it worth?"; else -> "How much is in ${o.name}?" },
+                when (o.type) { AccountType.CASH -> "How much cash do you have?"; AccountType.CREDIT -> "How much do you owe on it?"; AccountType.BANK -> "How much is in the bank?"; AccountType.SAVINGS -> "How much have you saved?"; AccountType.THING -> "What is it worth?"; else -> if (o.name == WALLET) "How much is in your mobile wallet?" else "How much is in ${o.name}?" },
                 money, amounts[at], { amounts[at] = it }, if (last) "Done" else if (minor(amounts[at]) == 0L) "Nothing" else "Next",
                 onDone = { if (last) finish(places.indexOf(payable.firstOrNull())) else go(step + 1) }, onBack = { go(step - 1) },
                 hint = if (step == 2) "A rough guess is fine. You can fix it any time." else null,
                 corner = { TextLink("I'll do this later") { focus.clearFocus(); finish(places.indexOf(payable.firstOrNull())) } },
-            ) { SoFar(places.map { it.name to minor(amounts[offers.indexOf(it)]).let { m -> if (it.type == AccountType.CREDIT) 0 else m } }, money) }
+            ) {
+                if (o.name == wallet) TextLink(if (wallet == WALLET) "Give it its own name" else "Change its name") { focus.clearFocus(); name = if (wallet == WALLET) "" else wallet; renaming = true }
+                SoFar(places.map { it.name to minor(amounts[offers.indexOf(it)]).let { m -> if (it.type == AccountType.CREDIT) 0 else m } }, money)
+            }
         }
         else -> Page("What do you usually pay with?", "It's used when you don't say. The app learns the rest.", { go(step - 1) }) {
             Column(Modifier.padding(top = 10.dp)) {

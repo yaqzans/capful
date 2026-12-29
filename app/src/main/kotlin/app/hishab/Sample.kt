@@ -19,7 +19,7 @@ internal object Sample {
     const val CASH = 1L; const val BANK = 2L; const val SAVINGS = 3L; const val WALLET = 4L; const val GOLD = 5L; const val CARD = 6L
     private val places = listOf(
         Account(CASH, "Cash", AccountType.CASH), Account(BANK, "Bank", AccountType.BANK), Account(SAVINGS, "Savings", AccountType.SAVINGS),
-        Account(WALLET, "PayPal", AccountType.WALLET), Account(GOLD, "Gold", AccountType.THING), Account(CARD, "Credit card", AccountType.CREDIT),
+        Account(WALLET, app.hishab.WALLET, AccountType.WALLET), Account(GOLD, "Gold", AccountType.THING), Account(CARD, "Credit card", AccountType.CREDIT),
     )
 
     /** [n] of about a dollar, in the smallest unit of [money]. */

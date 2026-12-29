@@ -96,7 +96,7 @@ data class HomeState(
         )
     }
     val reader by lazy { MessageReader(book, parser, summary.owed.map { it.first }) }
-    private val ask by lazy { Ask(book, entries, summary, today, zone, bills) }
+    private val ask by lazy { Ask(book, entries, summary, today, zone, bills, budget.takeIf { it.keep != null }) }
 
     /** What the owner said to always pay with: a note or "#FOOD", and the account. */
     val rules: Map<String, Long> = learned.mapNotNull { (key, l) -> l.account?.let { key to it } }.toMap()
@@ -108,6 +108,10 @@ data class HomeState(
     /** What each place went through lately. */
     val placeMonths by lazy { app.hishab.core.PlaceMonth.of(entries, book.accounts, summary.accounts, today, zone) }
     val ahead by lazy { Ahead(book, entries, summary, bills, today, zone) }
+    val budget by lazy { app.hishab.core.Budget(book, entries, bills, months, today, zone, settings.keep, settings.income, settings::limit) }
+
+    /** What can be spent today. With a budget, what is to be kept is not there to be spent. */
+    val safe: Long by lazy { if (settings.keep != null && budget.ready) minOf(ahead.aDay, budget.aDay) else ahead.aDay }
     val months: List<MonthView> by lazy { Months.view(entries, today, zone) }
 
     /** The answer, when what is typed is a question. */
@@ -204,6 +208,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app), Actions {
     override fun addPlaceFor(entries: List<Entry>, place: app.hishab.core.ParseResult.NewPlace) = change {
         val id = store.addAccount(place.name, place.type, 0)
         entries.forEach { e -> val new = e.copy(account = id, picked = true); store.fix(e, new); store.chat.fixed(new) }
+    }
+    override fun namePlaceFor(entries: List<Entry>, account: Account, name: String) = change {
+        store.rename(account, name)
+        entries.forEach { e -> val new = e.copy(account = account.id, picked = true); store.fix(e, new); store.chat.fixed(new) }
     }
     override fun removeAccount(account: Account, to: Long?) = change { store.removeAccount(account, to) }
 
@@ -401,7 +409,7 @@ class MainActivity : ComponentActivity() {
                 }
                 when (val s = screen) {
                     Screen.Loading -> Unit
-                    Screen.Welcome -> SetupScreen(local, onRestore = model::restore, onGoogle = model::signIn, onDone = model::setUp)
+                    Screen.Welcome -> SetupScreen(onRestore = model::restore, onGoogle = model::signIn, onDone = model::setUp)
                     is Screen.Ready -> {
                         AskForNotifications(model::refresh)
                         val typed by model.typed.collectAsStateWithLifecycle()

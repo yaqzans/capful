@@ -196,6 +196,20 @@ class ParserTest {
         assertTrue(pots.parse("prize money 5 6") is ParseResult.Unclear)
     }
 
+    /** Held money goes to another one that is held, to a place of one's own, or back. */
+    @Test fun heldMoneyMoves() {
+        val pots = Parser(Book(Money("USD", Locale.US), accounts, listOf(Account(9, "Company A", AccountType.HELD), Account(10, "Company B", AccountType.HELD), Account(11, "Trip", AccountType.HELD))))
+        fun check(e: Entry, vararg lines: String) = lines.forEach { assertEquals(it, e, all(it, pots).single().copy(note = "")) }
+        check(Entry(Kind.HELD_MOVE, 20_000, 9, toAccount = 10),
+            "move 200 from company a to company b", "transfer 200 from Company A to Company B", "company a to company b 200", "moved 200 to company b from company a", "sent 200 from company a to company b", "200 from company a to company b")
+        check(Entry(Kind.HELD_OUT, 20_000, 9, toAccount = bank), "move 200 from company a to my bank", "company a to bank 200", "transfer 200 from company a to the bank", "put 200 from company a in my bank", "took 200 from company a into my bank")
+        check(Entry(Kind.HELD_OUT, 5_000, 11, toAccount = cash), "move 50 from trip to cash", "move 50 from trip to my wallet")
+        check(Entry(Kind.HELD_IN, 20_000, 9, toAccount = savings), "move 200 from savings to company a", "savings to company a 200", "put 200 from my savings into company a")
+        // Paying somebody and money coming in stay what they were.
+        check(Entry(Kind.HELD_OUT, 20_000, 9, person = "Sam"), "paid sam 200 from company a")
+        check(Entry(Kind.HELD_IN, 20_000, 9), "got 200 for company a")
+    }
+
     @Test fun peopleWhoGetGifts() {
         val p = Parser(Book(Money("USD", Locale.US), accounts), listOf("Maya", "Sam"), gifts = setOf("maya"))
         for (text in listOf("maya 20", "gave maya 20"))
@@ -348,5 +362,17 @@ class ParserTest {
         // Theirs is theirs, and a shop is a shop.
         assertEquals(null, (parser().parse("lunch 9 with paypal") as ParseResult.Ok).missing)
         assertEquals(null, (parser().parse("coffee 5") as ParseResult.Ok).missing)
+    }
+
+    /** The wallet everyone is offered at the start, before it has a name of its own. "My wallet" stays the one in the pocket. */
+    @Test fun aPlainMobileWallet() {
+        val p = Parser(Book(Money("USD", Locale.US), accounts.take(3) + Account(9, PLAIN_WALLET, AccountType.WALLET)), emptyList(), emptyMap())
+        for (line in listOf("savings to mobile wallet 200", "move 200 from savings to mobile wallet", "transfer 200 from savings to my mobile wallet", "put 200 from savings in the mobile wallet"))
+            assertEquals(line, listOf(Entry(Kind.TRANSFER, 20_000, savings, toAccount = 9)), all(line, p).map { it.copy(note = "") })
+        for (line in listOf("lunch 9 with mobile wallet", "lunch 9 from my mobile wallet", "paid 9 for lunch by mobile money"))
+            assertEquals(line, 9L to Category.FOOD, all(line, p).single().let { it.account to it.category })
+        assertEquals(cash, all("lunch 9 from my wallet", p).single().account)
+        assertEquals("GCash", (p.parse("lunch 9 with gcash") as ParseResult.Ok).missing?.name)
+        assertEquals(Category.BILLS, all("mobile bill 20", p).single().category)
     }
 }

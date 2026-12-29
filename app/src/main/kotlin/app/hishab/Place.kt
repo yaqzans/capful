@@ -125,7 +125,7 @@ internal fun PlaceScreen(state: HomeState, place: Account, actions: Actions, ope
                         "Used when you don't say which one", onClick = if (main) null else ({ actions.always(null, place.id) }),
                     )
                     Item({ Tile(place.type.icon) }, place.type.words, "Change what it is", arrow = true, onClick = { doing = Doing.KIND })
-                    Item({ Tile(R.drawable.ic_pencil) }, "Rename", arrow = true, onClick = { name = place.name; doing = Doing.NAME })
+                    Item({ Tile(R.drawable.ic_pencil) }, if (place.name == WALLET) "Give it its own name" else "Rename", if (place.name == WALLET) "Then you can use that name when you type" else "", arrow = true, onClick = { name = if (place.name == WALLET) "" else place.name; doing = Doing.NAME })
                     if (several) Item({ Tile(R.drawable.ic_trash) }, "Remove", arrow = true, last = true, onClick = { doing = Doing.REMOVE })
                 }
             }
@@ -147,7 +147,7 @@ internal val AccountType.words: String
         AccountType.CASH -> "Cash"
         AccountType.BANK -> "Bank account"
         AccountType.SAVINGS -> "Savings"
-        AccountType.WALLET -> "App or online wallet"
+        AccountType.WALLET -> WALLET
         AccountType.CREDIT -> "Credit card"
         AccountType.HELD -> "Held for others"
         AccountType.THING -> "Gold or something else"
@@ -166,7 +166,7 @@ internal fun NewPlaceScreen(state: HomeState, onDone: (String, AccountType, Long
                 val kinds = AccountType.entries - AccountType.HELD
                 kinds.forEach { t ->
                     Item(
-                        { Tile(t.icon) }, t.words, when (t) { AccountType.CASH -> "Another purse, a drawer, the car"; AccountType.BANK -> "Citibank, City Bank, Monzo"; AccountType.SAVINGS -> "Put away, not for every day"; AccountType.WALLET -> "bKash, PayPal, GPay, a prepaid card"; AccountType.THING -> "Gold, a coin collection, whatever is worth money"; else -> "You pay it off later" },
+                        { Tile(t.icon) }, t.words, when (t) { AccountType.CASH -> "Another purse, a drawer, the car"; AccountType.BANK -> "An account or a debit card"; AccountType.SAVINGS -> "Put away, not for every day"; AccountType.WALLET -> "An app or a card you load money on"; AccountType.THING -> "Gold, a coin collection, whatever is worth money"; else -> "You pay it off later" },
                         arrow = true, last = t == kinds.last(), onClick = { type = t; name = "" },
                     )
                 }

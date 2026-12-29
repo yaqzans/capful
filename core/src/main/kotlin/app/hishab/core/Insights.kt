@@ -54,8 +54,8 @@ class Insights(private val book: Book, private val entries: List<Entry>, private
 
     /** The most useful first. [no] holds the keys the owner turned down. */
     fun all(no: Set<String> = emptySet()): List<Insight> =
-        listOfNotNull(willItLast(), week(), feesPaid(), subscriptions(), savedUp(), weekday(), quietDays(), incomeChange(), biggest())
-            .plus(kinds()).plus(smallThings()).plus(dearer()).plus(waiting())
+        listOfNotNull(willItLast(), week(), feesPaid(), subscriptions(), savedUp(), weekday(), quietDays(), incomeChange(), biggest(), afterPay(), weekend())
+            .plus(kinds()).plus(smallThings()).plus(dearer()).plus(creeping()).plus(waiting())
             .filter { it.key !in no }.sortedByDescending { it.weight }
 
     /** The first couple of weeks there is nothing to compare with. Says how long that still takes. */
@@ -224,6 +224,45 @@ class Insights(private val book: Book, private val entries: List<Entry>, private
             "weekday ${day.name}", "${day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}s cost the most", "About ${f(sum / weeks)} each time. Other days are around ${f(others / weeks)}.", Insight.Mood.FACT, weight = 0.6,
         )
     }
+
+    /** Everyday spending, without bills. */
+    private fun everyday(from: LocalDate, to: LocalDate) = during(from, to).filter { kindOf(it.second).base != Category.BILLS }.sum()
+
+    /** Right after the money comes in it often goes faster. */
+    private fun afterPay(): Insight? {
+        if (days < 60) return null
+        val pays = dated.filter { it.second.kind == Kind.INCOME && it.first in today.minusDays(100)..today.minusDays(14) }.groupBy { it.first.withDayOfMonth(1) }.mapNotNull { (_, all) -> all.maxByOrNull { it.second.amount }?.first }
+        if (pays.size < 2) return null
+        val five = pays.sumOf { everyday(it, it.plusDays(4)) } / (pays.size * 5)
+        val rest = pays.sumOf { everyday(it.plusDays(5), it.plusDays(14)) } / (pays.size * 10)
+        if (rest <= 0 || five * 10 < rest * 14) return null
+        return Insight(
+            "afterpay ${firstOfMonth.year} ${(firstOfMonth.monthValue + 2) / 3}", "It goes faster right after payday", "About ${f(five)} a day in the first five days, ${f(rest)} a day after that.", Insight.Mood.FACT,
+            tip = "Putting something aside on payday itself is the easiest moment.", weight = score((five - rest) * 5) + 0.6,
+        )
+    }
+
+    private fun weekend(): Insight? {
+        if (days < 35 || weekday() != null) return null
+        val from = today.minusDays(27)
+        fun free(d: LocalDate) = d.dayOfWeek.value >= 6
+        val all = during(from, today).filter { kindOf(it.second).base != Category.BILLS }
+        val off = all.filter { free(it.first) }.sum() / 8; val on = all.filter { !free(it.first) }.sum() / 20
+        if (on <= 0 || off * 10 < on * 16) return null
+        return Insight("weekend $firstOfMonth", "Weekends cost ${if (off >= on * 5 / 2) "far " else ""}more than weekdays", "About ${f(off)} a day, against ${f(on)} from Monday to Friday.", Insight.Mood.FACT, weight = 0.7)
+    }
+
+    /** The same coffee, a little dearer than two months ago. */
+    private fun creeping(): List<Insight> = if (days < 60) emptyList() else during(today.minusDays(90), today).filter { (_, e) -> e.kind == Kind.EXPENSE && e.note.isNotBlank() && kindOf(e).base != Category.BILLS && e.paidBack == 0L }
+        .groupBy { Parser.keyOf(it.second.note) }.filterKeys { it.isNotEmpty() }.mapNotNull { (key, all) ->
+            fun middle(some: List<Pair<LocalDate, Entry>>) = some.map { it.second.amount }.sorted().let { it[it.size / 2] }
+            val now = all.filter { it.first > today.minusDays(28) }; val then = all.filter { it.first <= today.minusDays(56) }
+            if (now.size < 4 || then.size < 4) return@mapNotNull null
+            val a = middle(now); val b = middle(then)
+            if (a * 100 < b * 115 || a > b * 2) return@mapNotNull null
+            val month = (a - b) * now.size * 30 / 28
+            Insight("creeping $key $a", "${now.last().second.note.replaceFirstChar { it.uppercase() }} costs more than it did", "Usually ${money.format(a)} now. Two months ago it was ${money.format(b)}. That makes ${f(month)} a month.", Insight.Mood.WATCH, category = now.last().second.category, weight = score(month) + 0.5)
+        }.sortedByDescending { it.weight }.take(1)
 
     private fun quietDays(): Insight? {
         if (days < 40 || today.dayOfMonth < 10) return null

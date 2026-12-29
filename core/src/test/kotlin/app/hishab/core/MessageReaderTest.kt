@@ -46,6 +46,13 @@ class MessageReaderTest {
         )) assertNull(text, read(text))
     }
 
+    /** The wallet has no name of its own yet, and its app writes. Its message is about the wallet, a bank's is about the bank. */
+    @Test fun aWalletWithoutItsOwnName() {
+        val book = Book(Money("BDT", Locale.US), accounts.map { if (it.id == 4L) it.copy(name = PLAIN_WALLET) else it })
+        fun from(sender: String) = MessageReader(book, Parser(book), listOf("Sam")).read("Payment Tk 350.00 to SHWAPNO successful.", sender)!!.entry.account
+        assertEquals(listOf(4L, 4L, 4L, 2L), listOf("bKash", "GCash", "M-PESA", "CITIBANK").map(::from))
+    }
+
     @Test fun tellsMessagesFromTyping() {
         assertEquals(true, MessageReader.looksLikeOne("Payment Tk 35.00 to STARBUCKS successful. Balance Tk 120.00"))
         for (typed in listOf("coffee 5", "120 dinner paypal split with sam, ali and maya", "bus 3, coffee 5, lunch 12, tea 2, water 1, snacks 4")) assertEquals(false, MessageReader.looksLikeOne(typed))

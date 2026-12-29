@@ -56,6 +56,8 @@ class MessageReader(private val book: Book, private val parser: Parser, private 
         fun known(a: Account) = !a.name.equals("bank", true) && !a.name.equals("savings", true)
         return (own.find { known(it) && sender.contains(it.name, ignoreCase = true) }
             ?: own.find { known(it) && find("\\b${Regex.escape(it.name)}\\b", line) != null }
+            // A wallet app writes, and theirs has no name of its own yet: that is the one.
+            ?: own.find { it.name == PLAIN_WALLET && Parser.PLACE_NAMES[sender.trim().lowercase().replace("-", "")]?.type == AccountType.WALLET }
             ?: book.first(AccountType.BANK) ?: own.firstOrNull())?.id ?: book.usual
     }
 

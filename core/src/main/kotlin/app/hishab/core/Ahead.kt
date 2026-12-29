@@ -82,6 +82,15 @@ class Ahead(private val book: Book, private val entries: List<Entry>, private va
         }
     }
 
+    /** A day that cost this much stands out. Zero until an ordinary day is known. */
+    val dear: Long = if (everyday > 0) everyday * 3 else 0
+
+    /** How many ordinary days fit in this one, bills left out. */
+    fun times(day: Day): Int = if (everyday <= 0) 0 else (dated.filter { it.first == day.date && it.second.category?.base != Category.BILLS }.sumOf { it.second.spending } / everyday).toInt()
+
+    /** The first day ahead with nothing left, at this pace. */
+    val empty: LocalDate? = if (summary.total <= 0) null else days.firstOrNull { it.date > today && it.total < 0 }?.date
+
     /** Until when the money has to last: the next payday, or the end of the month when there is no regular one. */
     val until: LocalDate = payday ?: today.withDayOfMonth(today.lengthOfMonth()).plusDays(1)
 
