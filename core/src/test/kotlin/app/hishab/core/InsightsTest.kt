@@ -39,7 +39,7 @@ class InsightsTest {
     @Test fun kindsAgainstEarlierMonths() {
         val taxis = listOf(0L, 1L, 2L).flatMap { m -> val base = LocalDate.of(2026, 12, 1).minusMonths(m); (1..4).map { buy(base.plusDays(it * 4L), if (m == 0L) 20 else 10, Category.TRANSPORT, "taxi") } }
         val up = look(calm() + taxis).first { it.key.startsWith("up TRANSPORT") }
-        assertEquals("Travel is double your usual", up.title)
+        assertEquals("Transportation is double your usual", up.title)
         assertTrue(up.tip!!, "$480 a year" in up.tip!!)
     }
 

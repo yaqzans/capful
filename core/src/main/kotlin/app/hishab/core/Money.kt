@@ -150,6 +150,16 @@ object Currencies {
             "TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW"
         ).split(" ")
 
+    /** The money somebody means: "euros", "BDT", "japanese yen", "bottle caps". Null when it isn't one, or could be several. */
+    fun said(name: String): String? {
+        val n = name.lowercase().trim().removePrefix("the ")
+        if (n.uppercase() in codes) return n.uppercase()
+        SHORT[n]?.let { return it }
+        val one = n.removeSuffix("s")
+        return codes.filter { it != CAPS }.map { it to name(it, java.util.Locale.ENGLISH).lowercase() }.let { all -> all.filter { it.second == n || it.second == one }.ifEmpty { if (one.length < 4) emptyList() else all.filter { (_, w) -> one.split(" ").all { p -> p in w } } } }.singleOrNull()?.first
+    }
+    private val SHORT = mapOf("cap" to CAPS, "caps" to CAPS, "bottle caps" to CAPS, "dollar" to "USD", "dollars" to "USD", "usd" to "USD", "euro" to "EUR", "euros" to "EUR", "pound" to "GBP", "pounds" to "GBP", "quid" to "GBP", "yen" to "JPY", "rupee" to "INR", "rupees" to "INR", "taka" to "BDT", "yuan" to "CNY", "won" to "KRW", "peso" to "MXN", "pesos" to "MXN", "naira" to "NGN", "ringgit" to "MYR", "baht" to "THB", "rand" to "ZAR", "francs" to "CHF", "dirhams" to "AED", "dirham" to "AED", "riyal" to "SAR", "riyals" to "SAR", "real" to "BRL", "reais" to "BRL", "lira" to "TRY", "ruble" to "RUB", "rubles" to "RUB", "shillings" to "KES")
+
     internal val symbols: Map<String, String> = buildMap {
         "ARS AUD BBD BMD BND BSD BZD CAD CLP COP CUP DOP FJD GYD HKD JMD KYD LRD MXN NAD NZD SBD SGD SRD TTD TWD USD UYU XCD"
             .split(" ").forEach { put(it, "$") }

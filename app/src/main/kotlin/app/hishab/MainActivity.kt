@@ -111,6 +111,13 @@ data class HomeState(
     val budget by lazy { app.hishab.core.Budget(book, entries, bills, months, today, zone, settings.keep, settings.income, settings::limit) }
 
     val goals get() = settings.goals
+
+    /** A section they might want: things that keep coming and have no better place than "shopping". With what would go in it. */
+    val sectionIdea: Pair<app.hishab.core.Ready, List<Entry>>? by lazy {
+        val from = today.minusDays(60)
+        val some = entries.filter { it.kind == Kind.EXPENSE && it.note.isNotBlank() && it.category?.own != true && it.category?.base in LOOSE && day(it) >= from }
+        if (some.size < 4) null else app.hishab.core.Ready.ideas(some.map { it.note }).firstOrNull { (r, at) -> at.size >= 4 && book.kindNamed(r.name) == null && "idea ${r.name}" !in settings.no }?.let { (r, at) -> r to at.map(some::get) }
+    }
     val trials get() = settings.trials
     /** Where money is put away. */
     val shelves: Set<Long> = book.accounts.filter { it.type == AccountType.SAVINGS }.map { it.id }.toSet()
@@ -146,6 +153,7 @@ data class HomeState(
     fun day(e: Entry): LocalDate = Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
 
     companion object {
+        private val LOOSE = setOf(null, app.hishab.core.Category.SHOPPING, app.hishab.core.Category.OTHER, app.hishab.core.Category.FUN, app.hishab.core.Category.HEALTH)
         fun of(book: Book, entries: List<Entry>, learned: Map<String, Learned>, now: Instant, zone: ZoneId, settings: Settings = Settings(), bills: List<Bill> = emptyList()): HomeState {
             val today = now.atZone(zone).toLocalDate()
             return HomeState(
@@ -255,6 +263,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app), Actions {
     override fun removeSection(old: app.hishab.core.Category, to: app.hishab.core.Category?) = change { store.removeSection(old, to) }
     override fun forget(word: String) = change { store.unlearn(word) }
     override fun moveInto(kind: app.hishab.core.Category, entries: List<Entry>) = change { store.moveInto(kind, entries) }
+    override fun openSection(label: String, sign: String, entries: List<Entry>) = change { store.addSection(label, sign)?.let { store.moveInto(it, entries) } }
     override fun giveUp(person: String) = change { store.giveUp(person) }
     override fun rename(account: Account, name: String) = change { store.rename(account, name) }
     override fun retype(account: Account, type: app.hishab.core.AccountType) = change { store.retype(account, type) }
@@ -392,8 +401,11 @@ class MainActivity : ComponentActivity() {
         intent.action = Intent.ACTION_MAIN // Handled, so turning the phone does not do it again.
     }
 
+    override fun onStart() { super.onStart(); Lock.returns() }
+
     override fun onStop() {
         super.onStop()
+        if (!isChangingConfigurations) Lock.leaves()
         BackupJob.now(this)
     }
 
@@ -438,7 +450,7 @@ class MainActivity : ComponentActivity() {
                 when (val s = screen) {
                     Screen.Loading -> Unit
                     Screen.Welcome -> SetupScreen(onRestore = model::restore, onGoogle = model::signIn, onDone = model::setUp)
-                    is Screen.Ready -> {
+                    is Screen.Ready -> Locked(s.state.settings, { model.set(Settings.LOCK, null); model.set(Settings.LOCK_KEY, null) }) {
                         AskForNotifications(model::refresh)
                         val typed by model.typed.collectAsStateWithLifecycle()
                         val adding by model.adding.collectAsStateWithLifecycle()

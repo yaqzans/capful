@@ -621,6 +621,33 @@ class JourneyTest : Screens() {
         assertEquals(listOf<Pair<String?, Long>>("Laptop" to 25_000L), parts(25_000)); assertEquals(listOf<Pair<String?, Long>>("Laptop" to 24_000L, null to 26_000L), parts(50_000)); assertEquals(24_000L, parts(0).sumOf { it.second })
     }
 
+    /** Every feature by typing it, and each can be taken back. */
+    @Test fun everythingByTyping() {
+        usualLife(); show()
+        say("hide my money"); assertTrue(state().settings.hidden); tap("Undo"); assertFalse(state().settings.hidden)
+        say("limit food to 300"); need("Food: at most 300"); picture("typed-limit"); assertEquals(30_000L, state().settings.limit(Category.FOOD)); say("undo"); need("Taken back"); assertNull(state().settings.limit(Category.FOOD))
+        say("add a wallet called GoPay with 50"); assertEquals(5_000L, balance(state().book.accounts.single { it.name == "GoPay" })); say("rename GoPay to Grab"); assertTrue(state().book.accounts.any { it.name == "Grab" })
+        say("add bill gym 30 every month on the 5th"); need("It writes itself down"); assertEquals(3_000L, state().bills.single { it.name == "Gym" }.amount); say("gym is 35 a month"); assertEquals(3_500L, state().bills.single { it.name == "Gym" }.amount); say("cancel gym"); assertTrue(state().bills.none { it.name == "Gym" }); say("undo"); assertTrue(state().bills.any { it.name == "Gym" })
+        say("sam will pay me back by friday"); need("I'll remind you about Sam"); assertTrue(state().settings.due("Sam") != null)
+        say("open my budget"); need("How much do you want to keep?"); press("Back"); say("show insights"); need("Where it went"); tap("Home"); say("find pizza"); press("Back"); say("show sam"); picture("typed-person"); press("Back")
+        say("dark mode"); assertEquals(Look.DARK, state().settings.look); say("rename fun to playtime"); assertTrue(state().book.kinds.any { it.label == "Playtime" })
+        say("bought meds for 40 that sam will pay be back later for"); latest().single().let { assertEquals(listOf<Any?>(Kind.LEND, 4_000L, "Sam"), listOf(it.kind, it.amount, it.person)); assertTrue(it.note, it.note.startsWith("med")) }; picture("typed-meds")
+    }
+
+    /** A section that isn't there yet is there once it is used, and things like it follow. */
+    @Test fun aSectionThatIsNotThereYet() {
+        usualLife(); show()
+        say("toner 12 under skincare"); need("Skincare is a new section"); picture("section-by-typing"); assertEquals("Skincare", latest().single().category?.label)
+        say("retinol serum 20"); assertEquals("Skincare", latest().single().category?.label); say("shoes 40"); assertEquals("Shopping", latest().single().category?.label)
+        say("undo"); say("lunch 9"); assertEquals("Food", latest().single().category?.label)
+    }
+
+    /** What keeps coming gets asked about, once. */
+    @Test fun aSectionThatWouldHelp() {
+        life(opening + listOf("moisturizer", "face wash", "sunscreen", "toner", "lip balm").mapIndexed { i, n -> Entry(Kind.EXPENSE, 1_200, 1, category = Category.SHOPPING, note = n, at = ago(i * 5 + 1)) }, settings = mapOf(Store.NO to "tour|tip.home|tip.ask|tip.money|tip.wheel|peek.settings|budget|owes|drive|count")); show()
+        need("A section for skincare?"); picture("section-idea"); tapLast("Yes"); assertEquals(5, state().entries.count { it.category?.label == "Skincare" }); assertFalse(there("A section for skincare?"))
+    }
+
     /** Free for now. It is told in time, and it can become a bill. */
     @Test fun freeTrials() {
         usualLife(); show()
@@ -684,7 +711,7 @@ class JourneyTest : Screens() {
         assertFalse(state().book.kinds.any { it.label == "Fun" })
         // A backup keeps all of it.
         kotlinx.coroutines.runBlocking { val all = store.export()!!; store.import(all) }
-        assertEquals(listOf("Meals", "Travel"), state().book.kinds.take(2).map { it.label }); assertEquals(2, state().entries.count { it.category?.label == "Meals" })
+        assertEquals(listOf("Meals", "Transportation"), state().book.kinds.take(2).map { it.label }); assertEquals(2, state().entries.count { it.category?.label == "Meals" })
     }
 
     // ---- a month that is over ----

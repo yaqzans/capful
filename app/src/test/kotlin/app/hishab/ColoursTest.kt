@@ -26,6 +26,7 @@ class ColoursTest {
             if (c.calm.size < 3) wrong += "${t.label}: too few calm colours"
             need(t, "a card on the page", away(c.field, if (t.night) c.ground else c.soft), 0.065f); need(t, "a button on a card", away(c.soft, c.field), 0.065f)
             need(t, "a card on the coloured top", away(c.raised().ground, c.hero), 0.065f)
+            need(t, "the password box on the lock", away(if (t.night) c.soft else c.field, if (t.night) c.ground else c.soft), 0.065f)
             need(t, "the area of the month", away(c.heroArea, c.hero), 0.085f); need(t, "the bars on the area", away(c.heroBar, c.heroArea), 0.12f)
             need(t, "the bars to come", away(c.heroSoon, c.hero), 0.12f); need(t, "the strip", away(c.heroDeep, c.hero), 0.07f)
         }

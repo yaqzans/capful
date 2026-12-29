@@ -150,14 +150,15 @@ object QuickEntry {
             )
             reply.tone == Reply.Tone.DONE && state != null -> added(context, store, reply.entries)
             reply.tone == Reply.Tone.LOST -> show(context, "Nothing written down", "“${reply.said}”. ${reply.line.orEmpty()}")
-            else -> show(context, reply.line.orEmpty(), reply.said)
+            // An answer is a sum, and those stay behind the lock.
+            else -> if (state?.settings?.lock != null) show(context, "Open Capful for that", reply.said) else show(context, reply.line.orEmpty(), reply.said)
         }
     }
 
     private suspend fun added(context: Context, store: Store, entries: List<Entry>) {
         val state = store.state.first() ?: return
         // What was written down comes first: that is what somebody wants to see at a glance.
-        val one = entries.singleOrNull(); val hidden = state.settings.hidden
+        val one = entries.singleOrNull(); val hidden = state.settings.quiet
         // Whoever hides their money doesn't want sums on the lock screen either.
         fun said(e: Entry) = if (hidden) e.title(state.book) else "${e.title(state.book)}, ${e.sum(state).first}"
         val title = if (one != null) said(one) else "${entries.size} things written down"
@@ -166,10 +167,10 @@ object QuickEntry {
     }
 
     /** Whoever hides their money doesn't want it on the lock screen either. */
-    private fun spentToday(state: HomeState) = if (state.settings.hidden) "Write something down" else "${state.book.money.format(state.summary.todaySpending)} spent today"
+    private fun spentToday(state: HomeState) = if (state.settings.quiet) "Write something down" else "${state.book.money.format(state.summary.todaySpending)} spent today"
 
     /** What is left to spend, once there is a week to go by. Before that the hint is more useful. */
-    private fun safe(state: HomeState): String? = state.ahead.takeIf { !state.settings.hidden && it.everyday > 0 && state.safe > 0 }?.let { "About ${state.book.money.format(state.safe)} a day is safe ${if (it.payday != null) "until payday" else "this month"}" }
+    private fun safe(state: HomeState): String? = state.ahead.takeIf { !state.settings.quiet && it.everyday > 0 && state.safe > 0 }?.let { "About ${state.book.money.format(state.safe)} a day is safe ${if (it.payday != null) "until payday" else "this month"}" }
 
     /** Does what a notification button asked for. */
     suspend fun handle(context: Context, store: Store, intent: Intent) {
@@ -196,7 +197,7 @@ object QuickEntry {
                 if (pay == null) context.getSystemService<NotificationManager>()!!.cancel(id)
                 else {
                     val saved = store.aside(state.toPutAside(pay.amount), pay.account)
-                    Reminders.show(context, id, if (state.settings.hidden) "Put aside" else "${state.book.money.format(saved.sumOf { it.amount })} put aside", saved.mapNotNull { it.note.ifEmpty { null } }.distinct().let { if (it.isEmpty()) "It's in your savings." else "For ${it.joinToString(" and ")}." }, saved.map { it.id })
+                    Reminders.show(context, id, if (state.settings.quiet) "Put aside" else "${state.book.money.format(saved.sumOf { it.amount })} put aside", saved.mapNotNull { it.note.ifEmpty { null } }.distinct().let { if (it.isEmpty()) "It's in your savings." else "For ${it.joinToString(" and ")}." }, saved.map { it.id })
                 }
                 showIdle(context, store)
             }

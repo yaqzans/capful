@@ -76,7 +76,7 @@ private fun DrawScope.lying(at: Offset, size: Size, color: Color, dark: Color) {
  * picking another one tosses it again, and it lands with the new sign up. Touching it does the same.
  */
 @Composable
-internal fun CapToss(money: Money, modifier: Modifier = Modifier, size: Dp = 128.dp) {
+internal fun CapToss(money: Money, modifier: Modifier = Modifier, size: Dp = 128.dp, /** A picture on the cap instead of the money. */ icon: Int? = null) {
     val feel = LocalFeel.current
     val c = colors; val shades = LocalBase.current.shades
     var face by remember { mutableStateOf(money) }
@@ -138,10 +138,11 @@ internal fun CapToss(money: Money, modifier: Modifier = Modifier, size: Dp = 128
                 else {
                     drawPath(crimped(middle, r * 0.965f), c.touch)
                     drawCircle(dark, r * 0.79f, middle, style = Stroke(r * 0.03f))
-                    if (face.code == Currencies.CAPS) drawPath(star(middle, r * 0.46f), c.onTouch)
+                    if (icon == null && face.code == Currencies.CAPS) drawPath(star(middle, r * 0.46f), c.onTouch)
                 }
             }
-            if (!away && face.code != Currencies.CAPS) Text(face.symbol, color = c.onTouch, style = Type.total.copy(fontSize = when (face.symbol.length) { 1 -> 58; 2 -> 44; 3 -> 34; else -> 25 }.sp, letterSpacing = (-0.5).sp), maxLines = 1, softWrap = false)
+            if (!away && icon != null) Picture(icon, c.onTouch, size = size * 0.42f)
+            else if (!away && face.code != Currencies.CAPS) Text(face.symbol, color = c.onTouch, style = Type.total.copy(fontSize = when (face.symbol.length) { 1 -> 58; 2 -> 44; 3 -> 34; else -> 25 }.sp, letterSpacing = (-0.5).sp), maxLines = 1, softWrap = false)
         }
     }
 }

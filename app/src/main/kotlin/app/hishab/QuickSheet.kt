@@ -82,7 +82,7 @@ class QuickSheet : ComponentActivity() {
             val sound = state?.settings?.sound ?: true
             if (state != null) HishabTheme(theme, remember(sound, touch) { sounds.with(touch, sound) }, state.settings.sizing) {
                 val reply by home.reply.collectAsStateWithLifecycle()
-                Sheet(state, reply, home, speak, { open(Intent(this, MainActivity::class.java).setAction(it)) }) { finish(); quietly() }
+                Locked(state.settings, { home.set(Settings.LOCK, null); home.set(Settings.LOCK_KEY, null) }) { Sheet(state, reply, home, speak, { open(Intent(this, MainActivity::class.java).setAction(it)) }) { finish(); quietly() } }
             }
         }
     }
@@ -92,8 +92,11 @@ class QuickSheet : ComponentActivity() {
     @Suppress("DEPRECATION")
     private fun quietly() = if (Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0) else overridePendingTransition(0, 0)
 
+    override fun onStart() { super.onStart(); Lock.returns() }
+
     override fun onStop() {
         super.onStop()
+        Lock.leaves()
         val app = applicationContext
         CoroutineScope(Dispatchers.IO).launch { runCatching { Reminders.payday(app, Store.get(app)) } }
         // Left for something else: next time it starts fresh.

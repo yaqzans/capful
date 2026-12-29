@@ -49,7 +49,8 @@ Don't feel like typing? The number pad does the same with a few taps, and the bu
 - **Free trials.** "Netflix trial ends Friday", and it tells you the day before.
 - **Money held for others.** A trip fund or a company's cash, apart from your own. It can move to another one or to your own account.
 - **People.** Who owes whom, paid back bit by bit, with a reminder and a message ready to send.
-- **Your own sections.** Rename them, throw them out, add new ones. It learns from what you put where.
+- **Your own sections.** "Toner 12 under skincare" opens Skincare by itself, and serum and sunscreen follow. It knows what belongs in over a hundred kinds of sections, and a dictionary in the app helps with the rest.
+- **Everything by typing.** "Open my budget", "gym is 30 a month", "cancel Netflix", "limit food to 300", "dark mode". And "undo".
 - **A weekly report** on the day you like, and your week starts when you say it does.
 - **Eight looks,** one for the day and one for the evening.
 - **Backup** to your own Google Drive if you want it. A new phone carries on where the old one stopped.

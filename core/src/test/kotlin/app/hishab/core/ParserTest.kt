@@ -132,7 +132,7 @@ class ParserTest {
         for (text in listOf("sam paid back 20", "sam 20 back", "got 20 from sam", "sam gave 20", "sam returned 20", "loan back 20 sam"))
             assertEquals(text, Entry(Kind.REPAY, 2_000, cash, person = "Sam"), one(text, "Sam"))
         for (text in listOf("gave sam 20", "sam 20", "loan sam 20 for lunch"))
-            assertEquals(text, Entry(Kind.LEND, 2_000, cash, person = "Sam"), one(text, "Sam"))
+            assertEquals(text, Entry(Kind.LEND, 2_000, cash, person = "Sam", note = if ("lunch" in text) "lunch" else ""), one(text, "Sam"))
         assertEquals("Big brother", one("lent 50 to big brother").person)
         assertEquals(paypal, one("sam +20 paypal", "Sam").account)
         // Mentioning someone who owes money does not make it a loan.

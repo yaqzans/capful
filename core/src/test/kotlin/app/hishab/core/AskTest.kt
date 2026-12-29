@@ -109,7 +109,7 @@ class AskTest {
             whats my average coffee => About $4.40 each time for coffee, 5 times
             how much do i spend a day => About $29 a day, over the last 30 days
             how much do i spend per month on groceries => About $84 a month on groceries
-            how much on food and transport this month? => $117 on food and travel this month, 8 times
+            how much on food and transport this month? => $117 on food and transportation this month, 8 times
             how much did i spend on monday? => You spent $11 on Monday, once
             how much since monday => You spent $46 since Monday, 5 times
             how much did i spend last weekend? => You spent $62 last weekend, once

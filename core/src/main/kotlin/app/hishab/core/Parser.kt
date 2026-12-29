@@ -163,8 +163,15 @@ class Parser(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Triple<String, LocalDate, Boolean>, Known>?) = size > 400
     }
 
-    private fun parsed(said: String, today: LocalDate): ParseResult {
-        val text = Typos.fix(said, ::knows)
+    private fun parsed(said: String, today: LocalDate): ParseResult = when (val r = parsedOnly(said, today)) {
+        // "Lent Nina 500 for meds" and "Sam owes me 20 for the pizza": what it was for is worth keeping.
+        is ParseResult.Ok -> r.entries.singleOrNull()?.takeIf { it.note.isBlank() && (it.kind == Kind.LEND || it.kind == Kind.BORROW || it.kind == Kind.OLD_DEBT) }
+            ?.let { e -> Repaid.reason(said)?.takeIf { w -> everyone().none { it.equals(w, true) } && !w.equals(e.person, true) }?.let { r.copy(entries = listOf(e.copy(note = it.lowercase()))) } } ?: r
+        else -> r
+    }
+
+    private fun parsedOnly(said: String, today: LocalDate): ParseResult {
+        val text = Typos.fix(Repaid.tidy(said, everyone()), ::knows)
         // "Lunch 9 with bKash", and there is no bKash yet: that is a place, not part of the lunch.
         val missing = NEW_PLACE.find(text)?.takeIf { onlyPlace(it.groupValues[1]) == null }
         if (missing != null) (parse(text.removeRange(missing.range).trim(), today) as? ParseResult.Ok)?.let { return it.copy(missing = PLACE_NAMES.getValue(missing.groupValues[1].lowercase().replace("-", ""))) }
@@ -194,16 +201,20 @@ class Parser(
     private fun repaid(text: String, today: LocalDate, first: ParseResult): ParseResult? {
         val found = Repaid.find(text)?.takeIf { f -> figures(f.rest).any(Char::isDigit) } ?: return null
         // The usual reading has it already: "kebab for me 8, for Sam 8, he'll pay me".
-        val lent = (first as? ParseResult.Ok)?.entries?.firstOrNull { it.kind == Kind.LEND }?.person
+        // "400 for me and 400 for Rafi, he'll pay me": the first one is mine.
+        if (Regex(" for me\\b(?=.* for )").containsMatchIn(found.rest)) return null
+        // Without what it was for it is only half read.
+        val had = (first as? ParseResult.Ok)?.entries.orEmpty()
+        val lent = had.firstOrNull { it.kind == Kind.LEND }?.takeIf { had.size > 1 || it.note.isNotBlank() }?.person
         if (lent != null && (lent.equals(found.who, true) || found.who == null && everyone().any { it.equals(lent, true) } || found.they && ' ' !in lent && lent.lowercase() !in Repaid.NO_NAMES)) return null
         val (oldWhy, oldWhere, oldWorked) = Triple(why, where, worked)
-        val who = found.who ?: if (found.they) Repaid.named(found.rest, everyone()) else null
+        val who = found.who ?: had.singleOrNull()?.takeIf { found.they && it.kind == Kind.LEND }?.person?.takeIf { "'" !in it } ?: if (found.they) Repaid.named(found.rest, everyone()) else null
         val r = runCatching { read(if (who != null) Repaid.without(found.rest, who) else found.rest, today) }.getOrNull() as? ParseResult.Ok ?: return null
         if (r.entries.isEmpty() || r.entries.any { it.kind != Kind.EXPENSE && it.kind != Kind.LEND || it.paidBack > 0 }) { why = oldWhy; where = oldWhere; worked = oldWorked; return null }
         // Nobody was named. Who it is matters, or it can never be paid back.
         if (who == null) return if (found.they) null else ParseResult.Who("Who pays you back?", "by")
-        // Written the way it already is in the list: "ammu" is Ammu.
-        val name = everyone().find { it.equals(who, true) } ?: who
+        // Written the way it already is in the list: "ammu" is Nina.
+        val name = Repaid.known(who, everyone()) ?: who
         return r.copy(entries = r.entries.flatMap { it.backFrom(name, found.half) })
     }
 
@@ -1680,9 +1691,12 @@ class Parser(
         // What the owner put right before, then their own sections, then what everybody means.
         learned[key]?.category?.let { return it }
         key.split(" ").firstNotNullOfOrNull { learned[it]?.category }?.let { return it }
+        habit(key)?.let { return it }
         val together = { two: String -> two in words.categories || Words.world(two) != null || Words.shop(two) != null }
         sections.of(key, together)?.let { return it }
-        sections.near(key, together) { certain(it) != null || Words.world(it) != null }?.let { return it }
+        sections.near(key, together) { w ->
+            when ((certain(w) ?: Words.world(w))?.base) { null -> Sections.CLOSE; Category.FOOD, Category.TRANSPORT -> Sections.VERY_CLOSE; else -> Sections.CLOSER }
+        }?.let { return it }
         return book.now(usualKind(note)?.takeIf { !sections.refused(key, it) })
     }
 
@@ -1742,6 +1756,22 @@ class Parser(
 
     fun names(): List<String> = people.values.filter { it != FRIENDS }.take(5)
 
+    /**
+     * What somebody does with things of one sort they do with the rest of it: after lipstick, mascara and eyeliner went to "Me time",
+     * concealer goes there too. Three of them, and hardly any that went elsewhere.
+     */
+    private val habits: Map<Ready, Category> by lazy {
+        val put = learned.mapNotNull { (w, l) -> l.category?.takeIf { !w.startsWith(SHAPE) }?.let { w to it } }
+        put.flatMap { (w, c) -> Ready.having(w).map { it to c } }.groupBy({ it.first }, { it.second }).mapNotNull { (r, all) ->
+            val (most, n) = all.groupingBy { it }.eachCount().maxBy { it.value }
+            if (n >= 3 && n * 4 >= all.size * 3) r to most else null
+        }.toMap()
+    }
+    private fun habit(key: String): Category? = if (habits.isEmpty()) null else (listOf(key) + key.split(" ").reversed()).firstNotNullOfOrNull { w ->
+        // The more exact sort says more: a lipstick is makeup before it is something from a drugstore.
+        Ready.having(w).filter { it in habits }.minByOrNull { it.words.size }?.takeIf { r -> Ready.having(w).none { it !in habits && it.words.size < r.words.size } }?.let(habits::get)
+    }?.let { c -> if (c.own) c.takeIf { it in book.kinds } else book.now(c) }
+
     /** What a merchant or note is for, as far as the app knows. */
     fun guess(note: String): Category? = categoryFor(note)
 
@@ -1789,6 +1819,7 @@ class Parser(
         /** Reads the word lists ahead of time. Takes a moment, so not on the main thread. */
         fun warmUp() = Words.warmUp()
 
+        internal fun placeNamed(name: String): ParseResult.NewPlace? = PLACE_NAMES.entries.firstOrNull { (k, _) -> k in name.lowercase() }?.value
         internal val PLACE_NAMES: Map<String, ParseResult.NewPlace> =
             ("bKash,Nagad,PhonePe,GPay,Google Pay,Paytm,Easypaisa,JazzCash,eSewa,Khalti,GCash,GoPay,GrabPay,PayLah,TrueMoney,ZaloPay,Alipay,WeChat Pay,KakaoPay,Naver Pay,PayPay,Suica,MPesa,Airtel Money,MTN MoMo,OPay,PalmPay,SnapScan,Vodafone Cash," +
                 "PicPay,Mercado Pago,Nequi,Daviplata,Yape,PayPal,Venmo,Cash App,CashApp,Revolut,MobilePay,Vipps,Twint,Zelle,Payoneer,Monzo").split(",").associate { it.lowercase() to ParseResult.NewPlace(it, AccountType.WALLET) } +

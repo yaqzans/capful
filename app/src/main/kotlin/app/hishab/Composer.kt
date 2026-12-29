@@ -359,6 +359,8 @@ private fun Answer(state: HomeState, reply: Reply, actions: Actions, onFix: (Ent
         when (reply.tone) {
             Reply.Tone.TOLD -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Told(reply.line.orEmpty()) }
+                // Whatever typing changed, one touch puts it back.
+                if (reply.back) TextLink("Undo", Modifier.padding(top = 8.dp), onClick = actions::undo)
                 IconButton(R.drawable.ic_close, "Close", Modifier.padding(top = 8.dp, end = 4.dp), colors.dim, actions::closeReply)
             }
             Reply.Tone.LOST -> Row(Modifier.padding(start = Side, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {

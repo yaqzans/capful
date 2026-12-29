@@ -29,7 +29,7 @@ class DayTest {
     private fun got(e: Entry, day: Int) = One(
         letters[e.kind] ?: e.kind.name, book.money.plain(e.amount).replace(",", ""),
         listOfNotNull(e.account, e.toAccount).joinToString(">") { book.name(it).lowercase() },
-        e.category?.label?.lowercase()?.replace("travel", "transport") ?: "-", (if (e.kind == Kind.EXPENSE || e.kind == Kind.INCOME) e.note.ifEmpty { e.person.orEmpty() } else e.person.orEmpty()).lowercase(), day,
+        e.category?.label?.lowercase()?.replace("transportation", "transport") ?: "-", (if (e.kind == Kind.EXPENSE || e.kind == Kind.INCOME) e.note.ifEmpty { e.person.orEmpty() } else e.person.orEmpty()).lowercase(), day,
     )
 
     private fun same(w: One, g: One): Boolean =

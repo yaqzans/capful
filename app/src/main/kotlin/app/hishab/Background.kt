@@ -72,7 +72,7 @@ object Reminders {
         val told = store.setting(Settings.TOLD).orEmpty().split("|").filter { it.isNotEmpty() }
         if ("pay ${pay.id}" in told) return
         store.set(Settings.TOLD, (told + "pay ${pay.id}").takeLast(60).joinToString("|"))
-        val sum = if (state.settings.hidden) "something" else state.book.money.format(state.toPutAside(pay.amount).sumOf { it.second })
+        val sum = if (state.settings.quiet) "something" else state.book.money.format(state.toPutAside(pay.amount).sumOf { it.second })
         show(context, PAY, "Payday", "Put $sum aside before it gets spent?", answers = listOf("Put it aside" to QuickEntry.answering(context, QuickEntry.ASIDE, "${pay.id}", PAY), "Not this time" to QuickEntry.answering(context, QuickEntry.SKIP, "${pay.id}", PAY)))
     }
     private const val PAY = 3001
@@ -233,7 +233,7 @@ class DailyJob : JobService() {
                     val id = 5000 + (t.name.lowercase().hashCode() and 0xFFF)
                     // Without a price it can only become a bill in the app, where that is asked.
                     val keep = if (t.amount > 0) QuickEntry.answering(context, QuickEntry.KEPT, t.name, id) else Reminders.open(context)
-                    Reminders.show(context, id, "${t.name} is free until ${if (t.ends == state.today) "today" else "tomorrow"}", "Stop it in time if you don't want to pay${if (t.amount > 0 && !state.settings.hidden) " ${money.format(t.amount)}" else ""}.", answers = listOf("I stopped it" to QuickEntry.answering(context, QuickEntry.STOPPED, t.name, id), "I'll keep it" to keep))
+                    Reminders.show(context, id, "${t.name} is free until ${if (t.ends == state.today) "today" else "tomorrow"}", "Stop it in time if you don't want to pay${if (t.amount > 0 && !state.settings.quiet) " ${money.format(t.amount)}" else ""}.", answers = listOf("I stopped it" to QuickEntry.answering(context, QuickEntry.STOPPED, t.name, id), "I'll keep it" to keep))
                 }
                 // Said once, on the day that was picked for it.
                 (state.summary.owed.map { it to true } + state.summary.owes.map { it to false }).forEach { (who, theirs) ->
@@ -321,13 +321,13 @@ class HomeWidget : AppWidgetProvider() {
         internal fun sized(context: Context, state: HomeState?, chips: Boolean, line: Boolean): RemoteViews {
             val v = RemoteViews(context.packageName, R.layout.widget)
             val days = state?.summary?.history.orEmpty()
-            val drawn = line && days.size > 2 && !state!!.settings.hidden
+            val drawn = line && days.size > 2 && !state!!.settings.quiet
             v.setViewVisibility(R.id.line, if (drawn) View.VISIBLE else View.GONE)
             if (drawn) v.setImageViewBitmap(R.id.line, drawLine(context, days))
             v.setOnClickPendingIntent(R.id.widget, Reminders.open(context))
             v.setOnClickPendingIntent(R.id.add, Reminders.open(context, MainActivity.ADD))
             val money = state?.book?.money
-            v.setTextViewText(R.id.total, if (state == null || money == null) "Tap to start" else if (state.settings.hidden) "•••" else money.format(state.summary.total))
+            v.setTextViewText(R.id.total, if (state == null || money == null) "Tap to start" else if (state.settings.quiet) "•••" else money.format(state.summary.total))
             v.setTextViewText(R.id.today, if (state == null || money == null) "" else "${money.format(state.summary.todaySpending)} spent today")
             val quick = if (chips) state?.let(QuickEntry::quick).orEmpty() else emptyList()
             places.forEachIndexed { i, id ->
@@ -368,6 +368,12 @@ class MessageReceiver : BroadcastReceiver() {
         suspend fun take(context: Context, store: Store, sender: String, text: String) {
             val state = store.state.first() ?: return
             if (!state.settings.messages || !fromBusiness(sender)) return
+            write(context, store, sender, text)
+        }
+
+        /** Writes it down and says so. The same payment as a text and as a notification is one payment. */
+        suspend fun write(context: Context, store: Store, sender: String, text: String) {
+            val state = store.state.first() ?: return
             val added = store.addMessage(text, sender) ?: return
             val e = added.first()
             Reminders.show(context, 4000 + (e.id % 1000).toInt(), "Added from a message", e.describe(state.book), added.map { it.id })

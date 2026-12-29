@@ -84,7 +84,7 @@ footer{padding:44px 0 60px;font-size:16px}footer .wrap{display:flex;flex-wrap:wr
 <div class="card"><h3>Move it by dragging</h3><p>Cash, bank, savings, a wallet, gold in a drawer. Hold a block, drop it on another one, and the money moves.</p><img src="shots/money.webp" alt="Every place as a block, as big as what is in it" loading="lazy"></div>
 <div class="card"><h3>Or don't type at all</h3><p>Tap the amount, tap what it was for. The button says what it's about to do: “Save 12 for Food”.</p><img src="shots/entry.webp" alt="The number pad with sections above it" loading="lazy"></div>
 <div class="card"><h3>A report on your day</h3><p>Your week starts when you say it does, and the report comes on the day you pick. Friday is allowed.</p><img src="shots/week.webp" alt="The weekly report with a bar for each day" loading="lazy"></div>
-<div class="card"><h3>Your own sections</h3><p>Throw out Fun, add Pets, rename Bills. It learns from what you put where, and asks when it isn't sure.</p><img src="shots/sections.webp" alt="The list of sections" loading="lazy"></div>
+<div class="card"><h3>Your own sections</h3><p>Write “toner 12 under skincare” and there is a Skincare section. Serum and sunscreen find their own way there.</p><img src="shots/sections.webp" alt="The list of sections" loading="lazy"></div>
 </div></div></section>
 
 <section id="ask"><div class="wrap two"><div><h2>Ask it, too.</h2>
@@ -100,7 +100,7 @@ footer{padding:44px 0 60px;font-size:16px}footer .wrap{display:flex;flex-wrap:wr
 <div class="phone"><img id="look" src="shots/theme-saddle.webp" alt="The first page of Capful in the chosen look"></div></div></section>
 
 <section><div class="wrap"><h2>What stays on your phone</h2><div class="facts">
-<div><h3>No account and no server</h3><p>There is nothing to sign up for. What you write down is kept on the phone.</p></div>
+<div><h3>No account and no server</h3><p>There is nothing to sign up for. What you write down is kept on the phone, behind a lock if you like: your fingerprint, a PIN or a password.</p></div>
 <div><h3>It understands offline</h3><p>Rules, word lists and one small network of 250 KB, all inside the app. No AI service is asked.</p></div>
 <div><h3>The backup is yours</h3><p>If you want one, sign in with Google once. The file goes to your own Drive, by itself, and a new phone carries on from it.</p></div>
 <div><h3>You can read the code</h3><p>All of it is <a href="https://github.com/yaqzans/capful">on GitHub</a> under the MIT licence. What happens to your data is on the <a href="privacy.html">privacy page</a>.</p></div>
@@ -116,7 +116,7 @@ const P=/*palettes*/[{"id":"saddle","name":"Saddle","night":false,"case":"#CDC7B
 const $=s=>document.querySelector(s);let now=P[0];
 const ICON={food:'M4 11h16a8 8 0 0 1-5 7.4V20H9v-1.600A8 8 0 0 1 4 11zM9 3v4M13 3v4',travel:'M6 4h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2v2h-2v-2H8v2H6v-2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4 11h16',shopping:'M6 8h12l1.500 12h-15zM9 8a3 3 0 0 1 6 0',bills:'M13 3 5 14h6l-1 7 8-11h-6z',health:'M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z',fun:'m12 3 2.700 5.800 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.8z',giving:'M12 20S4 15 4 9.500A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.500C20 15 12 20 12 20z',money:'M3 6h18v12H3zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z',person:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0z',move:'M4 8h13l-3-3M20 16H7l3 3',other:'M5 12h.01M12 12h.01M19 12h.01'};
 const SEC=['food','travel','shopping','bills','health','fun','giving','other'];
-const NAMES={food:'Food',travel:'Travel',shopping:'Shopping',bills:'Bills',health:'Health',fun:'Fun',giving:'Giving',other:'Other'};
+const NAMES={food:'Food',travel:'Transportation',shopping:'Shopping',bills:'Bills',health:'Health',fun:'Fun',giving:'Giving',other:'Other'};
 const ALL=[...SEC,'person','move','money'],paint=k=>{const i=Math.max(0,ALL.indexOf(k))%now.parts.length;return[now.parts[i],now.inks[i]]};
 const svg=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]||ICON.other}"/></svg>`;
 /* ---- a small cousin of what the app does ---- */

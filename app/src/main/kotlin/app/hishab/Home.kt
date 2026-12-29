@@ -189,6 +189,15 @@ private fun TheOneNotice(state: HomeState, actions: Actions, open: (Over) -> Uni
         state.settings.driveAccount == null && state.entries.count { it.kind == Kind.EXPENSE } >= 5 && "drive" !in state.settings.no -> Notice(R.drawable.ic_cloud, "Keep this safe?", detail = "Sign in once, and it saves itself to your own Google Drive. A new phone carries on from there.") {
             Chips(Modifier.padding(start = 34.dp, top = 10.dp)) { Small("Sign in with Google", true) { actions.signIn() }; Small("Not now") { actions.turnDown("drive") } }
         }
+        // Asked once for each, when there is enough of it to be worth a place of its own.
+        state.sectionIdea != null -> state.sectionIdea!!.let { (r, some) ->
+            Notice(r.sign.let { s -> state.book.kinds.firstOrNull { it.sign == s }?.icon ?: Category.own(r.name, s).icon }, "A section for ${r.name.lowercase()}?", detail = "${some.map { it.title(state.book) }.distinctBy { it.lowercase() }.take(3).joinToString(", ")}: ${some.size} things in two months.") {
+                Chips(Modifier.padding(start = 34.dp, top = 10.dp)) {
+                    Small("Yes", true) { actions.openSection(r.name, r.sign, some) }
+                    Small("No") { actions.turnDown("idea ${r.name}") }
+                }
+            }
+        }
         tip != null -> Notice(R.drawable.ic_bulb, tip.title, detail = tip.tip ?: tip.detail, onClick = { go(Tab.INSIGHTS) })
         cash != null && counted != null && counted >= 14 && "count ${state.today.minusDays(state.today.dayOfWeek.value - 1L)}" !in state.settings.no ->
             Notice(R.drawable.ic_cash, "Does your cash still match?", detail = "Last counted $counted days ago.") {

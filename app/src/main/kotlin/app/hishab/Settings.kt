@@ -18,6 +18,11 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
     /** Reminders and guesses that were turned down. */
     val no: Set<String> = values[Store.NO].orEmpty().split("|").filter { it.isNotEmpty() }.toSet()
     val hidden: Boolean = values[HIDDEN] == "yes"
+    /** How it is locked, and what is left of the password if it has one of its own. */
+    val lock: String? = values[LOCK]?.takeIf { it == Lock.PHONE || it == Lock.OWN && !values[LOCK_KEY].isNullOrEmpty() }
+    val lockKey: String? = values[LOCK_KEY]?.ifEmpty { null }
+    /** Outside the app nothing says how much, when it is hidden or locked. */
+    val quiet: Boolean get() = hidden || lock != null
     /** The day the week starts on: the usual one where the phone lives, until another is picked. And the day the report comes. */
     val weekStart: java.time.DayOfWeek = java.time.DayOfWeek.entries.find { it.name == values[WEEK_START] } ?: java.time.temporal.WeekFields.of(java.util.Locale.getDefault()).firstDayOfWeek
     val reportDay: java.time.DayOfWeek = java.time.DayOfWeek.entries.find { it.name == values[REPORT_DAY] } ?: java.time.DayOfWeek.SUNDAY
@@ -29,6 +34,7 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
     val offersDown: Boolean = values[OFFERS] == "down"
     val sound: Boolean = values[SOUND] != "no"
     val messages: Boolean = values[MESSAGES] == "yes"
+    val notes: Boolean = values[NOTES] == "yes"
 
     /** The day someone said they would pay back, or the owner has to. */
     fun due(person: String): java.time.LocalDate? = values[dueKey(person)]?.toLongOrNull()?.let(java.time.LocalDate::ofEpochDay)
@@ -70,6 +76,8 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
         const val EVENING = "theme.evening"
         const val HIDDEN = Store.PHONE_ONLY + "hidden"
         const val SIZE = Store.PHONE_ONLY + "size"
+        const val LOCK = Store.PHONE_ONLY + "lock"
+        const val LOCK_KEY = Store.PHONE_ONLY + "lockKey"
         const val OFFERS = Store.PHONE_ONLY + "offers"
         const val SOUND = Store.PHONE_ONLY + "sound"
         const val PEOPLE = "people"
@@ -77,6 +85,7 @@ class Settings(private val values: Map<String, String> = emptyMap()) {
         const val REPORT_DAY = "week.report"
         const val WEEKLY = "weekly"
         const val MESSAGES = Store.PHONE_ONLY + "messages"
+        const val NOTES = Store.PHONE_ONLY + "notes"
         const val BACKUP_TO = Store.PHONE_ONLY + "backup"
         const val DRIVE_ACCOUNT = Store.PHONE_ONLY + "drive"
         const val DRIVE_ASKS = Store.PHONE_ONLY + "driveAsks"

@@ -207,6 +207,14 @@ class StoreTest {
         return shadowOf(app).broadcastIntents.drop(before).single()
     }
 
+    /** One correction is followed at once. Against a habit one is an exception, and two are a new habit. */
+    @Test fun whatTheyUsuallyPick() = ready {
+        suspend fun put(to: Category) { save("zorbas 5"); val e = state().entries.maxBy { it.id }; if (e.category != to) store.fix(e, e.copy(category = to)) }
+        suspend fun guess() = state().parser.guess("zorbas")
+        put(Category.FUN); assertEquals(Category.FUN, guess()); repeat(3) { put(Category.FUN) }
+        put(Category.GIVING); assertEquals("once is an exception", Category.FUN, guess()); put(Category.GIVING); assertEquals("twice is not", Category.GIVING, guess())
+    }
+
     /** Payday and the end of a trial come as notifications, once, and can be answered right there. */
     @Test fun remindersWithButtons() = ready {
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)

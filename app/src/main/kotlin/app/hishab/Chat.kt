@@ -28,6 +28,11 @@ data class Reply(
     val missing: app.hishab.core.ParseResult.NewPlace? = null,
     /** Chosen by hand and saved with a button, so there is nothing left to check. */
     val byHand: Boolean = false,
+    /** Somewhere to go because of it: an [Over]. */
+    val go: Any? = null,
+    val tab: Tab? = null,
+    /** It can be taken back with one touch. */
+    val back: Boolean = false,
     /** Tells two equal replies apart. */
     val at: Long = 0,
 ) {
@@ -58,6 +63,9 @@ class Chat(private val store: Store, private val now: () -> Long) {
     /** What was last put into another section all at once, for "undo". */
     private var moved: List<Entry>? = null
     private val BACK = Regex("undo(?: that| it)?|no|put (?:it|them|that) back|take (?:it|that) back|go back", RegexOption.IGNORE_CASE)
+        private val UNDER = Regex("(.+?),? (?:put (?:it |that |this )?|file (?:it |that )?)?under (?:the |my |a )?(?:new )?(?:section |category )?(?:called )?(.+?)(?: section| category)?", RegexOption.IGNORE_CASE)
+        private val AS_SECTION = Regex("(.+?),? (?:put (?:it |that )?)?(?:in|into|to|for|as|goes in|goes to) (?:the |my |a |an )?(?:new )?(?:(?:section|category) (?:called )?(.+)|(.+?) (?:section|category))", RegexOption.IGNORE_CASE)
+        private val INTO = Regex("(.+\\d.*?),? (?:put (?:it |that )?)?(?:in|into|as|goes in|goes to) (?:the |my )?(.+)", RegexOption.IGNORE_CASE)
         private val KEEP = Regex("(?:i(?:'d| would)? (?:want|like|need) to |i wanna |help me |let me |please )?(?:save|keep|put aside|set aside)(?: up)? (?:about |around )?\\p{Sc}?(\\d[\\d.,]*)(?: ?\\p{L}{3,8})? (?:a|each|every|per) month", RegexOption.IGNORE_CASE)
     private val SECTION = Regex("(?:please |can you |could you )?(?:add|make|create|open|start|new)(?: me)?(?: a| an| another)?(?: new)? (?:(?:section|category|kind)(?: of spending)?(?: called| named| for|:)? (.+)|(\\p{L}+(?: \\p{L}+){0,2}) (?:section|category))", RegexOption.IGNORE_CASE)
     private var last: List<Entry> = emptyList()
@@ -99,7 +107,8 @@ class Chat(private val store: Store, private val now: () -> Long) {
 
     /** What saying this would do, without doing it. Null for a question and for nothing at all. */
     fun peek(state: HomeState, text: String): Talk.Heard? {
-        if (text.isBlank() || keeping(state, text) != null || wish(state, text) != null) return null
+        if (text.isBlank() || keeping(state, text) != null || wish(state, text) != null || waiting == null && commands(state).read(text) != null) return null
+        filed(state, text)?.let { return peek(state, it.first) }
         message(state, text)?.let { return it }
         if (waiting == null && state.answer(text) != null) return null
         return understand(state, text, false)
@@ -107,6 +116,23 @@ class Chat(private val store: Store, private val now: () -> Long) {
 
     /** "I want to save 300 a month" is a budget, not something that happened. */
     private fun keeping(state: HomeState, text: String): Long? = KEEP.matchEntire(text.trim().trimEnd('.', '!'))?.let { state.book.money.parse(it.groupValues[1].replace(",", "")) }?.takeIf { it > 0 }
+
+    /** "Toner 12 under skincare", also when there is no such section yet: then there is one now. */
+    private fun filed(state: HomeState, text: String): Pair<String, String>? {
+        val t = text.trim().trimEnd('.', '!')
+        val m = UNDER.matchEntire(t) ?: AS_SECTION.matchEntire(t) ?: INTO.matchEntire(t)?.takeIf { state.book.kindNamed(it.groupValues[2]) != null && state.parser.onlyPlace(it.groupValues[2]) == null } ?: return null
+        val name = m.groupValues.drop(2).first { it.isNotEmpty() }.trim()
+        return if (m.groupValues[1].none(Char::isDigit) || name.any(Char::isDigit) || name.length !in 2..24 || state.parser.onlyPlace(name) != null) null else m.groupValues[1].trim() to name
+    }
+    private suspend fun fileUnder(state: HomeState, text: String, rest: String, name: String, spoken: Boolean): Reply? {
+        val first = sayIt(rest, spoken) ?: return null
+        if (first.tone != Reply.Tone.DONE || first.entries.none { it.kind == Kind.EXPENSE || it.kind == Kind.LEND }) return first
+        val old = state.book.kindNamed(name)
+        val kind = old ?: store.addSection(name, app.hishab.core.Ready.signFor(name)) ?: return first
+        val new = first.entries.map { e -> if (e.kind != Kind.EXPENSE && e.kind != Kind.LEND) e else e.copy(category = kind).also { store.fix(e, it) } }
+        last = new
+        return first.copy(said = text, entries = new, line = if (old == null) "${kind.label} is a new section. Things like this go there from now on." else first.line, at = now()).also { reply.value = it }
+    }
 
     private fun wish(state: HomeState, text: String) = if (waiting != null) null else app.hishab.core.Wish.read(text, state.book.money, state.today, state.goals)
 
@@ -118,9 +144,17 @@ class Chat(private val store: Store, private val now: () -> Long) {
         return Talk.Heard.Save(ParseResult.Ok(listOf(read.entry)))
     }
 
-    suspend fun say(text: String, spoken: Boolean = false): Reply? = one.withLock {
+    /** How the last thing that was changed by typing is taken back. */
+    private var back: (suspend () -> Unit)? = null
+
+    suspend fun say(text: String, spoken: Boolean = false): Reply? = one.withLock { sayIt(text, spoken) }
+
+    private suspend fun sayIt(text: String, spoken: Boolean): Reply? {
         val state = store.state.first() ?: return Reply(text, Reply.Tone.LOST, line = "Open the app once to set it up.")
         if (text.isBlank()) return null
+        val how = back; back = null
+        if (how != null && BACK.matches(text.trim().trimEnd('.', '!'))) { how(); return tell(text, "Taken back") }
+        filed(state, text)?.let { (rest, name) -> return fileUnder(state, text, rest, name, spoken) }
         keeping(state, text)?.let { keep ->
             val b = state.budget; val money = state.book.money
             if (b.ready && keep > b.most) return tell(text, if (b.most > 0) "That's more than there is after what you need. The most you could keep is ${money.format(b.most)} a month." else "Right now everything that comes in is needed. Open Budget in Settings to check what comes in.")
@@ -151,6 +185,11 @@ class Chat(private val store: Store, private val now: () -> Long) {
                 }
             }
         }
+        if (waiting == null) commands(state).read(text)?.let { c ->
+            val did = store.does(c, state)
+            back = did.back
+            return Reply(text, Reply.Tone.TOLD, line = did.line, go = did.go, tab = did.tab, back = did.back != null).copy(at = now()).also { reply.value = it }
+        }
         SECTION.matchEntire(text.trim().trimEnd('.', '!'))?.let { m ->
             val name = (m.groupValues[1] + m.groupValues[2]).trim()
             val kind = store.addSection(name, app.hishab.core.Ready.signFor(name))
@@ -179,7 +218,7 @@ class Chat(private val store: Store, private val now: () -> Long) {
             answer to if (answer != null) null else message(state, text) ?: understand(state, text, spoken)
         }
         val next = if (heard == null) Reply(text, Reply.Tone.TOLD, line = answer.orEmpty()) else act(state, text, heard)
-        next.copy(at = now()).also { reply.value = it }
+        return next.copy(at = now()).also { reply.value = it }
     }
 
     private suspend fun act(state: HomeState, text: String, heard: Talk.Heard): Reply {
@@ -250,6 +289,11 @@ class Chat(private val store: Store, private val now: () -> Long) {
     private suspend fun aside(saved: List<Entry>): String? {
         val now = store.state.first() ?: return null
         val monday = now.today.minusDays(now.today.dayOfWeek.value - 1L).atStartOfDay(now.zone).toInstant().toEpochMilli()
+        // What it was for, and what it comes to with everything before.
+        saved.singleOrNull()?.takeIf { it.kind == Kind.LEND && it.note.isNotBlank() && it.person != null }?.let { e ->
+            val all = now.summary.owed.find { it.first.equals(e.person, true) }?.second ?: e.amount
+            return "For ${e.note.lowercase()}." + if (all > e.amount && !now.settings.hidden) " ${e.person} owes you ${now.book.money.format(all)} in all." else ""
+        }
         // Someone who set a limit wants to know this first.
         saved.singleOrNull()?.takeIf { it.kind == Kind.EXPENSE }?.category?.let { kind ->
             if (now.settings.keep != null && now.budget.ready) now.budget.part(kind)?.takeIf { it.plan > 0 }?.let { p -> return Habits.limit(kind, p.plan, p.spent, now.book.money) }
@@ -293,6 +337,7 @@ class Chat(private val store: Store, private val now: () -> Long) {
     }
 
     suspend fun undo() = one.withLock {
+        back?.let { how -> back = null; how(); reply.value = null; return@withLock }
         store.undo()
         forget()
         reply.value = null

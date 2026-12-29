@@ -21,14 +21,14 @@ class SectionsTest {
         book(own("Pets"), own("Education"), own("Beauty"), own("Car"), own("Coffee")),
         "vet 40" to "Pets", "cat food 12" to "Pets", "dog food from the market 9" to "Pets", "new collar for the puppy 7" to "Pets", "hot dog 4" to "Food", "fish and chips 9" to "Food",
         "tuition 300" to "Education", "photocopies 2" to "Education", "chemistry textbook 45" to "Education", "exam fee 30" to "Education",
-        "haircut 15" to "Beauty", "nail polish 6" to "Beauty", "petrol 40" to "Car", "car wash 8" to "Car", "bus 2" to "Travel", "latte 5" to "Coffee", "lunch 9" to "Food", "rent 600" to "Bills", "shoes 50" to "Shopping",
+        "haircut 15" to "Beauty", "nail polish 6" to "Beauty", "petrol 40" to "Car", "car wash 8" to "Car", "bus 2" to "Transportation", "latte 5" to "Coffee", "lunch 9" to "Food", "rent 600" to "Bills", "shoes 50" to "Shopping",
     )
 
     /** What it is called doesn't have to be the name we thought of. */
     @Test fun otherNamesMeanTheSame() {
         for (name in listOf("My dogs", "Animals", "cat", "Pet care")) check(book(own(name)), "vet 40" to name, "kibble 20" to name)
         for (name in listOf("School", "Study", "University")) check(book(own(name)), "tuition 300" to name, "textbook 45" to name)
-        assertEquals("paw", Ready.signFor("Puppies")); assertEquals("car", Ready.signFor("Motorbike"))
+        assertEquals("paw", Ready.signFor("Puppies")); assertEquals("bike", Ready.signFor("Motorbike"))
     }
 
     @Test fun howClose() {
@@ -47,8 +47,8 @@ class SectionsTest {
     @Test fun nothingIsFixed() {
         val meals = OwnSection(Category.own("Meals", "food"))
         val b = book(meals, without = setOf(Category.FUN))
-        check(b, "lunch 9" to "Meals", "pizza 12" to "Meals", "bus 2" to "Travel", "cinema 12" to null)
-        assertEquals(listOf("Meals", "Travel", "Shopping", "Bills", "Health", "Giving", "Other"), b.kinds.map { it.label })
+        check(b, "lunch 9" to "Meals", "pizza 12" to "Meals", "bus 2" to "Transportation", "cinema 12" to null)
+        assertEquals(listOf("Meals", "Transportation", "Shopping", "Bills", "Health", "Giving", "Other"), b.kinds.map { it.label })
         assertEquals(Category.FOOD, meals.kind.base)
         assertEquals(meals.kind, Category.valueOf(meals.kind.name))
     }
@@ -62,5 +62,22 @@ class SectionsTest {
         // Saying it works for one's own sections as well.
         assertEquals("Pets", kind(Parser(book(pets)), "tofu 5 under pets"))
         assertNull(book().kindNamed("pets"))
+    }
+
+    /** The old name still works, and somebody who opens a section called Travel for their trips gets that one. */
+    @Test fun travelIsStillUnderstood() {
+        val money = Money("USD", java.util.Locale.US); val places = listOf(Account(1, "Cash", AccountType.CASH))
+        val book = Book(money, places)
+        for (n in listOf("Transportation", "travel", "Transport", "transportation")) assertEquals(n, Category.TRANSPORT, book.kindNamed(n))
+        val trips = Category.own("Travel", "plane")
+        assertEquals(trips, Book(money, places, sections = listOf(OwnSection(trips))).kindNamed("travel"))
+    }
+
+    /** Three things of one sort went to a section of their own: the rest of that sort follows. One doesn't say enough. */
+    @Test fun whatTheyDoWithOneSort() {
+        val me = Category.own("Me time", "heart"); val book = Book(Money("USD", java.util.Locale.US), listOf(Account(1, "Cash", AccountType.CASH)), sections = listOf(OwnSection(me)))
+        fun kind(note: String, vararg put: String) = Parser(book, learned = put.associate { it to Learned(me) }).guess(note)
+        assertEquals(me, kind("concealer", "lipstick", "mascara", "eyeliner")); assertEquals(me, kind("eyeshadow palette", "lipstick", "mascara", "eyeliner"))
+        assertEquals(Category.SHOPPING, kind("concealer", "lipstick")); assertEquals(Category.FOOD, kind("pizza", "lipstick", "mascara", "eyeliner")); assertEquals(Category.BILLS, kind("rent", "lipstick", "mascara", "eyeliner"))
     }
 }

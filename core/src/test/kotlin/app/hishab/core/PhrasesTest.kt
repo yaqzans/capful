@@ -67,7 +67,7 @@ class PhrasesTest {
     }
 
     private fun number(minor: Long) = minor.toBigDecimal().movePointLeft(2).stripTrailingZeros().toPlainString()
-    private fun category(e: Entry) = e.category?.label?.lowercase()?.replace("travel", "transport") ?: "-"
+    private fun category(e: Entry) = e.category?.label?.lowercase()?.replace("transportation", "transport") ?: "-"
 
     /** In phrases written by others a longer note is fine, as long as it has everything they expected. */
     private fun same(wanted: String, got: String, strict: Boolean): Boolean {

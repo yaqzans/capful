@@ -37,6 +37,15 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
             line(R.drawable.ic_pencil, "Something is wrong", "Touch any line to change it, or say “no, it was 6”.")
             line(R.drawable.ic_trash, "Remove or repeat", "In History, slide a line left to remove it and right to do it again.", last = true)
         }
+        // Whatever can be touched can be typed as well.
+        Section("Everything works by typing") {
+            line(R.drawable.ic_search, "Go anywhere", "“Open my budget”, “show Sam”, “find pizza”.")
+            line(R.drawable.ic_own_tag, "Sections", "“Toner 12 under skincare” opens Skincare by itself. Things like it go there from then on.")
+            line(R.drawable.ic_people, "Who pays you back", "“Bought meds for 500 that Maya will pay me back for”, “Sam will pay by Friday”, “forgive Sam”.")
+            line(R.drawable.ic_repeat, "Bills and limits", "“Gym is 30 a month”, “cancel Netflix”, “skip rent this month”, “limit food to 300”.")
+            line(R.drawable.ic_tune, "How it looks", "“Dark mode”, “use Dusk”, “bigger text”, “hide my money”.")
+            line(R.drawable.ic_restore, "Take it back", "Say “undo”, whatever it was.", last = true)
+        }
         Section("Looking at your money") {
             line(R.drawable.ic_home, "Any day", "Drag the handle on the first page, back or ahead.")
             line(R.drawable.ic_bars, "What it went on", "Flick the wheel on Insights, or touch a part of it.")
@@ -62,6 +71,7 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
             line(R.drawable.ic_own_tag, "Sections", "Settings, Sections: add your own, rename them, throw them out.")
             line(R.drawable.ic_list, "The first page", "Settings, Home screen: what is on it, and in which order.")
             line(R.drawable.ic_eye_off, "Hide the sums", "The eye at the top of the first page.")
+            line(R.drawable.ic_lock, "Lock it", "Settings, Lock Capful: your fingerprint, the PIN of the phone, or a password of its own.")
             line(R.drawable.ic_cloud, "Keep it safe", "Settings, Backup: sign in once and it looks after itself.", last = true)
         }
     }

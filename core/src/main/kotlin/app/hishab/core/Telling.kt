@@ -15,8 +15,12 @@ class Telling(private val parser: Parser, private val book: Book, private val to
 
     /** Null when this is one ordinary message. */
     fun hear(said: String): Told? {
-        val text = Idioms.noSums(said)
-        // "Shirt 600, pants 900 and biryani 250, Ammu will pay for the shirt"
+        Repaid.apart(said, parser.everyone())?.let { some ->
+            val each = some.map { s -> hear(s) ?: (parser.parse(s, today) as? ParseResult.Ok)?.let { r -> Told(r.entries.map { Item(it, r.daysAgo) }, emptyList(), null, emptyList()) } }
+            if (each.all { it != null && it.items.isNotEmpty() && it.ask == null }) return each.filterNotNull().let { all -> all[0].copy(items = all.flatMap { it.items }) }
+        }
+        val text = Idioms.noSums(Repaid.tidy(said, parser.everyone()))
+        // "Shirt 600, pants 900 and biryani 250, Nina will pay for the shirt"
         val (who, what, rest) = Repaid.forOne(text) ?: return heard(text)
         val t = heard(rest) ?: return heard(text)
         val at = t.items.indexOfFirst { i -> i.entry.kind == Kind.EXPENSE && i.entry.note.lowercase().split(" ").any { it.trimEnd('s') == what.trimEnd('s') } }

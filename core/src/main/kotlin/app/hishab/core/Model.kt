@@ -40,7 +40,7 @@ class Category private constructor(val name: String, val label: String, /** The 
 
     companion object {
         val FOOD = Category("FOOD", "Food")
-        val TRANSPORT = Category("TRANSPORT", "Travel")
+        val TRANSPORT = Category("TRANSPORT", "Transportation")
         val SHOPPING = Category("SHOPPING", "Shopping")
         val BILLS = Category("BILLS", "Bills")
         val HEALTH = Category("HEALTH", "Health")
@@ -233,6 +233,8 @@ data class Book(val money: Money, val accounts: List<Account>, /** Other people'
         val n = name.trim().lowercase()
         fun same(label: String) = label.lowercase().let { it == n || it == n.removeSuffix("s") || it + "s" == n }
         return kinds.find { same(it.label) } ?: Ready.find(n)?.let { r -> sections.find { it.kind.label.equals(r.name, true) || it.kind.sign == r.sign }?.kind }
+            // What it was called until version 1.4, and what else people say. A section of their own with that name comes first.
+            ?: if (n in setOf("travel", "travelling", "traveling", "transport", "transports")) now(Category.TRANSPORT) else null
     }
 
     fun name(id: Long?) = (accounts + pots + closed).find { it.id == id }?.name ?: "Cash"

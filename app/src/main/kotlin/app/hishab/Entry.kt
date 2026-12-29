@@ -274,7 +274,8 @@ private fun Kind(choice: Choice, on: Boolean, short: Boolean, onClick: () -> Uni
         Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
             if (choice.icon != null) Picture(choice.icon, ink, size = if (short) 22.dp else 27.dp)
             else Text(choice.label.take(1).uppercase(), color = ink, style = Type.card)
-            Text(choice.label, Modifier.padding(top = if (short) 2.dp else 7.dp, start = 3.dp, end = 3.dp), ink, style = Type.small.copy(fontSize = 13.sp), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(9.sp, 13.sp, 0.5.sp))
+            // The one long name of the usual ones, where a small phone with large letters has no room for it.
+            Text(if (choice.label == "Transportation" && !roomy()) "Transport" else choice.label, Modifier.padding(top = if (short) 2.dp else 7.dp, start = 3.dp, end = 3.dp), ink, style = Type.small.copy(fontSize = 13.sp), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(9.sp, 13.sp, 0.5.sp))
         }
         if (on) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp).background(ink, CircleShape), Alignment.Center) { Picture(R.drawable.ic_check, ground, size = 12.dp) }
     }

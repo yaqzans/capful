@@ -151,7 +151,7 @@ private fun Said(state: HomeState, on: Boolean) {
     fun say(n: Number) = money.plain(of(n))
     val talks = remember(money) {
         listOf(
-            "Lunch ${say(12)} and the bus ${say(2)}" to listOf(Noted(0, R.drawable.ic_food, "Lunch", "Food", -of(12)), Noted(0, R.drawable.ic_transport, "Bus", "Travel", -of(2))),
+            "Lunch ${say(12)} and the bus ${say(2)}" to listOf(Noted(0, R.drawable.ic_food, "Lunch", "Food", -of(12)), Noted(0, R.drawable.ic_transport, "Bus", "Transportation", -of(2))),
             "Lent Sam ${say(20)}" to listOf(Noted(0, R.drawable.ic_people, "Sam owes you", "Not your spending", -of(20))),
             "Dinner ${say(40)}, split with Maya" to listOf(Noted(0, R.drawable.ic_food, "Dinner", "Your half", -of(20)), Noted(0, R.drawable.ic_people, "Maya owes you", "The other half", -of(20))),
             "Got paid ${say(900)}" to listOf(Noted(0, R.drawable.ic_money_in, "Salary", "Came in", of(900))),
@@ -162,7 +162,7 @@ private fun Said(state: HomeState, on: Boolean) {
         mutableStateListOf(
             Noted(1, R.drawable.ic_shopping, "Sneakers", "Shopping", -of(62)), Noted(2, R.drawable.ic_food, "Coffee", "Food", -of(4)),
             Noted(3, R.drawable.ic_fun, "Cinema", "Fun", -of(24)), Noted(4, R.drawable.ic_food, "Groceries", "Food", -of(52)), Noted(5, R.drawable.ic_bills, "Internet", "Bills", -of(35)),
-            Noted(6, R.drawable.ic_giving, "Birthday gift", "Giving", -of(30)), Noted(7, R.drawable.ic_transport, "Taxi", "Travel", -of(14)), Noted(8, R.drawable.ic_food, "Pizza", "Food", -of(19)),
+            Noted(6, R.drawable.ic_giving, "Birthday gift", "Giving", -of(30)), Noted(7, R.drawable.ic_transport, "Taxi", "Transportation", -of(14)), Noted(8, R.drawable.ic_food, "Pizza", "Food", -of(19)),
         )
     }
     val top = rememberLazyListState()

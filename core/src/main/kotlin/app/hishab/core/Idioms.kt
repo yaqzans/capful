@@ -67,6 +67,8 @@ internal object Idioms {
         "^(?:skint|broke),? (?=.*\\d)" to "", ",? (?:lol|lmao|haha+|hehe|ugh+|ouch|sigh|phew|yay|smh|sadly|finally|thank god|i swear)$" to "",
         "\\b(train|bus|flight|coach|ferry|ticket|tickets)\\b(.*\\d.*) return$" to "$1$2", "\\b(?:got |was |been |is )?(?:auto[- ]?debited|debited automatically|(?:taken|paid) by direct debit)\\b" to "from the bank",
         "^(?:i )?(?:halved|split) (?:a |the )?($N) (.+?) with (\\p{L}+),? (?:and |but )?(?:she|he|they) paid\\b.*$" to "i owe $3 half of $1 for $2", "(?<=\\d) \\+ (?=\\p{L})" to ", ",
+        "^(?:i )?(?:gave|sent|handed|slipped) (?:my )?(\\p{L}+) ($N) (?:for|on) (?:his|her|their|the)?\\s?(birthday|bday|wedding|graduation|anniversary|baby shower|christmas|eid|diwali|new year|farewell|retirement)(?: gift| present)?$" to "$3 gift for $1 $2",
+        "^(?:i )?(?:cleared|paid off|settled|finished|closed) (?:off )?(?:my |the )?($N) (?:loan|debt) (?:from|to|with|of) (?:my )?(\\p{L}+)$" to "paid $2 back $1",
         "^(?:the |my )?(\\p{L}+) reimbursed (?:me )?($N)" to "received $2 from $1", "^(?:the |my )?(.+?) (?:has )?(?:just )?(?:hit|came off|went off|came out of|was charged to|charged) (?:my |the )?(credit card|debit card|card|visa|bank|account|bkash),? (?:for )?($N)$" to "$1 $3 from $2",
         "\\b(?:loan )?(instal?lment|emi)s? to the bank\\b" to "loan $1", "^(?:i )?(?:did|drove|finished|completed) (?=\\d+ (?:rides|trips|runs|deliveries|lessons|haircuts|jobs|classes) (?:at|for) )" to "earned from ",
         "^(.+?) with \\p{L}+,? i paid (?:the lot|it all|for both|for everything|for it all),? ($N)$" to "$1 $2", "\\b(borrowed|lent|paid|gave)\\b(.*?) again(?:,? funny)?$" to "$1$2",

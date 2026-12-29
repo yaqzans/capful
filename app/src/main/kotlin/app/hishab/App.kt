@@ -117,6 +117,8 @@ interface Actions {
     /** Something it learned that was wrong. */
     fun forget(word: String)
     fun moveInto(kind: app.hishab.core.Category, entries: List<Entry>)
+    /** Opens a section and puts what belongs in it there. */
+    fun openSection(label: String, sign: String, entries: List<Entry>)
     fun giveUp(person: String)
     fun backUpTo(uri: Uri)
     /** Google's own screen comes up, once. From then on the backup looks after itself. */
@@ -163,6 +165,9 @@ internal sealed interface Over {
     /** The first look around. */
     data object Tour : Over
 
+    /** The history, looking for something: words, or a section by its name. */
+    data class Found(val text: String = "", val kind: String? = null) : Over
+
     /** Null is someone new. */
     data class Give(val person: String?, val how: Deal? = null) : Over
     data class Pot(val id: Long) : Over
@@ -173,6 +178,7 @@ internal sealed interface Over {
     data object Settings : Over
     data object Backup : Over
     data object Rules : Over
+    data object Lock : Over
 
     /** The sections spending is sorted into. */
     data object Sections : Over
@@ -203,8 +209,10 @@ fun AppScreen(
     StatusIcons(if (overs.lastOrNull().let { it is Over.Give || it is Over.NewPerson || it is Over.NewPot || it is Over.SaveFor || it is Over.PutAside || it is Over.Free }) colors.ground else colors.hero)
 
     // The receipt is on the home screen, so that is where to look after something was written down.
-    LaunchedEffect(reply?.at, reply?.entries?.map { it.id }) {
+    LaunchedEffect(reply?.at, reply?.line, reply?.entries?.map { it.id }) {
         val r = reply ?: return@LaunchedEffect
+        // "Open my budget": there it is, and the answer has done its work.
+        if (r.go != null || r.tab != null) { overs = emptyList(); r.tab?.let { tab = it }; (r.go as? Over)?.let(::open); actions.closeReply(); return@LaunchedEffect }
         when (r.tone) {
             Reply.Tone.DONE -> if (r.entries.sumOf { it.totalChange } > 0) feel.moneyIn() else feel.saved()
             Reply.Tone.LOST -> feel.no()
@@ -289,9 +297,14 @@ private fun OverScreen(over: Over, state: HomeState, actions: Actions, local: St
         Over.NewPlace -> NewPlaceScreen(state, { name, type, amount -> actions.addAccount(name, type, amount); close() }, close)
         is Over.Person -> PersonScreen(state, over.name, actions, open, close)
         Over.Budget -> BudgetScreen(state, actions, open, close)
+        Over.Lock -> LockPage(state, actions, close)
         is Over.SaveFor -> SaveForScreen(state, state.goals.find { it.name == over.name }, actions, close)
         is Over.PutAside -> state.goals.find { it.name == over.name }?.let { PutAsideScreen(state, it, actions, home, close) }
         is Over.Free -> TrialScreen(state, state.trials.find { it.name == over.name }, over.keep, actions, close)
+        is Over.Found -> {
+            var at by remember { mutableStateOf(Looking(text = over.text, kind = over.kind?.let(state.book::kindNamed))) }
+            HistoryScreen(state, at, { at = it }, close, actions) { open(Over.Fix(it.id)) }
+        }
         Over.Week -> WeekScreen(state, open, close)
         Over.Guide -> GuideScreen(open, close)
         Over.Tour -> TourScreen(state) { actions.turnDown("tour"); close() }

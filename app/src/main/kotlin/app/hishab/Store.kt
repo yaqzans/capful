@@ -401,7 +401,16 @@ class Store(private val database: HishabDatabase, private val now: () -> Long = 
         }
         if (new.kind != Kind.EXPENSE || new.category == old.category) return
         val category = new.category ?: return
-        for (word in state.first()?.parser?.keysToLearn(new.note, category).orEmpty()) dao.learn(LearnedRow(word, category, dao.learned(word)?.account))
+        val now = state.first() ?: return
+        for (word in now.parser.keysToLearn(new.note, category)) {
+            val before = dao.learned(word)
+            // What they usually pick counts, not one exception: coffee that always goes to Food and once to Work stays Food, until it is Work again.
+            if (before?.category != null && before.category != category) {
+                val lately = now.entries.filter { it.kind == Kind.EXPENSE && it.id != new.id && " $word " in " ${app.hishab.core.Parser.keyOf(it.note)} " }.sortedByDescending { it.at }.take(6)
+                if (lately.count { it.category == before.category } >= 3 && lately.none { it.category == category }) continue
+            }
+            dao.learn(LearnedRow(word, category, before?.account))
+        }
     }
 
     // ---- sections ----

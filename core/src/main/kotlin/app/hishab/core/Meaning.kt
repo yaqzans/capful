@@ -88,6 +88,17 @@ internal object Meaning {
         return others.maxOfOrNull { o -> a.places[o]?.let { a.closeness(at, it) } ?: 0.0 } ?: 0.0
     }
 
+    private val crowds = java.util.concurrent.ConcurrentHashMap<Int, Double>()
+    private fun crowd(a: Atlas, i: Int): Double = crowds.getOrPut(i) { val top = DoubleArray(11) { -1.0 }; for (k in a.lengths.indices) { val c = a.closeness(i, k); if (c > top[0]) { top[0] = c; top.sort() } }; top.take(10).average() }
+
+    /** How close two words are for words like these: some have many near neighbours and some hardly any, so being near means less for the first. */
+    fun relation(word: String, other: String): Double {
+        val a = atlas ?: return -2.0
+        fun at(w: String) = a.places[w] ?: a.places[w.removeSuffix("s")] ?: if (w.endsWith("ies")) a.places[w.dropLast(3) + "y"] else null
+        val x = at(word) ?: return -2.0; val y = at(other) ?: return -2.0
+        return 2 * a.closeness(x, y) - crowd(a, x) - crowd(a, y)
+    }
+
     /** Words for things done with money. Others are recognised by which of these they are nearest to. */
     private val DOINGS = (
         "paid gave returned repaid lent borrowed owe spent bought received sent moved withdrew deposited earned sold loaned refunded reimbursed transferred settled cleared collected " +

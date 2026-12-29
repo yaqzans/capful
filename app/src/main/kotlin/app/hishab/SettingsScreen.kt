@@ -114,11 +114,19 @@ internal fun SettingsScreen(state: HomeState, actions: Actions, open: (Over) -> 
                 if (s.weekly) days("The report comes on", s.reportDay, Settings.REPORT_DAY)
                 Choice(R.drawable.ic_bars, "Weekly report", "One notification, in the evening. It's always on Insights too.", s.weekly, last = true) { actions.set(Settings.WEEKLY, if (it) "yes" else "no") }
             }
+            Section("Private") { Item({ Tile(R.drawable.ic_lock, nth = 7) }, "Lock Capful", when (s.lock) { Lock.PHONE -> "With your fingerprint or the PIN of this phone"; Lock.OWN -> "With a password of its own"; else -> "Fingerprint, PIN or a password. Now it's open." }, arrow = true, last = true, onClick = { open(Over.Lock) }) }
             Section("On and off") {
                 Choice(R.drawable.ic_sound, "Sounds", "Soft keys, the ticking of the wheel, and a click when something is written down. None when the phone is on silent.", s.sound) { actions.set(Settings.SOUND, if (it) "yes" else "no") }
                 Choice(R.drawable.ic_message, "Read payment messages", "When your bank or wallet texts you, it's written down. Nothing leaves your phone.", s.messages && mayRead()) { on ->
                     if (on && !mayRead()) ask.launch(Manifest.permission.RECEIVE_SMS) else actions.set(Settings.MESSAGES, if (on) "yes" else "no")
                 }
+                // Looked up again after coming back from Android's own page.
+                var may by remember { mutableStateOf(PaymentNotes.allowed(context)) }
+                androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { may = PaymentNotes.allowed(context); onPauseOrDispose {} }
+                Choice(R.drawable.ic_own_phone, "Read payment notifications", "When your bank or wallet app shows a payment, it's written down. Only banks and wallets, never your chats, and nothing leaves your phone.", s.notes && may) { on ->
+                    actions.set(Settings.NOTES, if (on) "yes" else "no"); if (on && !may) PaymentNotes.askAndroid(context)
+                }
+                if (s.notes && !may) Text("Android has to allow it: pick Capful in the list and turn it on. If it says “restricted”, open the app info of Capful, touch the three dots and allow restricted settings first.", Modifier.tap { PaymentNotes.askAndroid(context) }.padding(start = Side, end = Side, bottom = 10.dp), colors.accent, style = Type.small)
                 Choice(R.drawable.ic_eye_off, "Hide my money", "Dots instead of what you have, here and on the widget.", s.hidden, last = true) { actions.set(Settings.HIDDEN, if (it) "yes" else "no") }
             }
             Section("About") {

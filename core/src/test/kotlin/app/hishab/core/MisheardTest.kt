@@ -33,7 +33,7 @@ class MisheardTest {
             Spent 12 on lunch with my card > expense 12 Food Bank
             Lent Sam 20 > lend 20 Cash Sam
             Sam paid me back 10 > repay 10 Cash Sam
-            Took a taxi home for 15 > expense 15 Travel Cash
+            Took a taxi home for 15 > expense 15 Transportation Cash
             Rosaries 43 from the bank > expense 43 Food Bank
             Pay the electricity bill 85 > expense 85 Bills Cash
             Netflix 1599 every month > ? 15.99 caps / 1,599 caps
@@ -42,7 +42,7 @@ class MisheardTest {
             Withdrew 100 from the bank > transfer 100 Bank to Cash
             I borrowed 30 from Leo > borrow 30 Cash Leo
             Paid Leo back 30 > pay_back 30 Cash Leo
-            Bus 2 and coffee four > expense 2 Travel Cash + expense 4 Food Cash
+            Bus 2 and coffee four > expense 2 Transportation Cash + expense 4 Food Cash
             Bot medicine for 18 > expense 18 Health Cash
             Haircut 25 plus 5 tip > expense 30 Health Cash
             Gave my brother 40 > expense 40 Giving Cash Brother
@@ -52,7 +52,7 @@ class MisheardTest {
             Snacks 375 > ? 3.75 caps / 375 caps
             Page rent 600 > expense 600 Bills Cash
             Always paid taxis with cash > always taxis Cash
-            Parking six dollars this morning > expense 6 Travel Cash
+            Parking six dollars this morning > expense 6 Transportation Cash
             Bought two shirts for 45 each > expense 90 Shopping Cash
             Phone Bill 30 > expense 30 Bills Cash
             Donated 20 to charity > expense 20 Giving Cash
@@ -60,7 +60,7 @@ class MisheardTest {
             coffee for > expense 4 Food Cash
             lunch ate > expense 8 Food Cash
             I just bought a coffee for three dollars in a sandwich for seven > expense 3 Food Cash + expense 7 Food Cash
-            I spend like 20 bucks on a taxi > expense 20 Travel Cash
+            I spend like 20 bucks on a taxi > expense 20 Transportation Cash
             Took out 60 from the ATM > transfer 60 Bank to Cash
             My boss paid me 500 > income 500 Cash
             Dad sent me 200 to the bank > income 200 Bank
@@ -71,7 +71,7 @@ class MisheardTest {
             Maya owes me 15 for pizza > lend 15 Cash Maya
             Iolio 12 > old_debt 12 Cash Leo
             Leo paved for my lunch $12 > borrow 12 Cash Leo + expense 12 Food Cash
-            Gave the driver a three dollar tip > expense 3 Travel Cash
+            Gave the driver a three dollar tip > expense 3 Transportation Cash
             The plumber charged me 75 > expense 75 Bills Cash
             Dentist 120 with my card > expense 120 Health Bank
             Buy a jacket for 65 and shoes for 80 > expense 65 Shopping Cash + expense 80 Shopping Cash
@@ -101,7 +101,7 @@ class MisheardTest {
         val history = List(3) { Entry(Kind.EXPENSE, 450, 1, category = Category.FOOD, note = "coffee", at = it * day + 1) } + List(3) { Entry(Kind.EXPENSE, 21_000, 2, category = Category.FOOD, note = "groceries", at = it * day + 2) }
         assertEquals("expense 4.75 Food Cash", brief(say("Coffee 475", history)))
         assertEquals("expense 225 Food Bank", brief(say("Groceries 225", history)))
-        assertEquals("expense 1.50 Travel Cash + expense 4.50 Food Cash", brief(say("bus 1.50 and coffee 450", history)))
+        assertEquals("expense 1.50 Transportation Cash + expense 4.50 Food Cash", brief(say("bus 1.50 and coffee 450", history)))
     }
 
     @Test fun ordinaryWordsAreLeftAlone() {
