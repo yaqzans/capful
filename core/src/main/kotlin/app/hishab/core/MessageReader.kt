@@ -39,7 +39,9 @@ class MessageReader(private val book: Book, private val parser: Parser, private 
         val said = { words: String -> find("\\b(?:$words)\\b", rest) != null }
         val entry = when {
             said("cash out|atm|withdrawn|withdrawal|withdrew") && cash != null && cash != account -> Entry(Kind.TRANSFER, moved, account, toAccount = cash, fee = fee)
-            said("cash in|cash deposit") && cash != null && cash != account -> Entry(Kind.TRANSFER, moved, cash, toAccount = account)
+            // A wallet calls it "cash in" when anybody puts money on it, also a brother. Only a number or a name says so, and then it isn't the owner's own cash.
+            said("cash in") -> Entry(Kind.INCOME, moved, account, note = name(rest, "from|by"))
+            said("cash deposit") && cash != null && cash != account -> Entry(Kind.TRANSFER, moved, cash, toAccount = account)
             said("add money|added money") -> {
                 val from = book.accounts.firstOrNull { it.id != account && it.type != AccountType.CASH && find("\\b${Regex.escape(it.name)}\\b", line) != null } ?: book.first(AccountType.BANK)
                 if (from != null && from.id != account) Entry(Kind.TRANSFER, moved, from.id, toAccount = account, fee = fee) else Entry(Kind.INCOME, moved, account)

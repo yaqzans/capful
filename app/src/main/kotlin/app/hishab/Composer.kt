@@ -289,6 +289,8 @@ internal fun Entry.sum(state: HomeState): Pair<String, Boolean> {
     val money = state.book.money
     val change = if (aside) heldChange else totalChange
     return when {
+        kind == Kind.HELD_IN && through != null -> money.formatSigned(amount) to true
+        kind == Kind.HELD_OUT && through != null -> money.format(amount) to false
         change > 0 && kind != Kind.TRANSFER -> money.formatSigned(change) to true
         kind == Kind.EXPENSE && paidBack > 0 -> money.format(spending) to false
         kind == Kind.OPENING || kind == Kind.CORRECTION -> money.format(change) to false
@@ -308,7 +310,7 @@ internal fun Entry.how(state: HomeState): String {
         Kind.OLD_LOAN, Kind.OLD_DEBT -> "From before"
         Kind.GIVE_UP -> if (fee > 0) "Counted as spent" else "It was never in your total"
         Kind.HELD_MOVE -> "Moved"
-        Kind.HELD_IN, Kind.HELD_OUT -> if (toAccount != null) "Moved, held for others" else place
+        Kind.HELD_IN, Kind.HELD_OUT -> if (toAccount != null) "Moved, held for others" else place + (through?.let { " · " + state.book.name(it) } ?: "")
         Kind.CORRECTION, Kind.OPENING -> place
     }
 }
@@ -407,6 +409,8 @@ private fun Answer(state: HomeState, reply: Reply, actions: Actions, onFix: (Ent
                                 if (now.kind == Kind.EXPENSE) Chip(now.category?.label ?: "What kind?", now.category.icon, more = true) { picking = now.id to Picking.KIND }
                                 if (day != state.today) Chip(state.sayDay(day), R.drawable.ic_day, more = true) { picking = now.id to Picking.DAY }
                                 if (now.kind == Kind.EXPENSE && now.paidBack == 0L && reply.entries.size == 1) Chip("I get it back", R.drawable.ic_restore) { picking = now.id to Picking.BACK }
+                                // Ammu pays most of it: how much is one touch further.
+                                if (now.kind == Kind.LEND && now.category != null && reply.entries.size == 1) Chip("Only a part", R.drawable.ic_split) { onFix(now) }
                                 if (reply.borrowedFor()?.second?.id == now.id) Chip("Not spent yet", R.drawable.ic_restore) { actions.say("not spent yet") }
                             }
                         }

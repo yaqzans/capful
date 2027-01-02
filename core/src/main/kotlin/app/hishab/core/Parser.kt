@@ -360,7 +360,8 @@ class Parser(
         return out.append(text, at, text.length).toString().replace(Regex("\\s+([,.])"), "$1").replace(Regex(" {2,}"), " ").trim(' ', ',')
     }
 
-    private fun read(text: String, today: LocalDate): ParseResult = try {
+    private fun read(given: String, today: LocalDate): ParseResult = try {
+        val text = comesBack(given)
         why = null
         where = null
         worked = false
@@ -383,7 +384,7 @@ class Parser(
             ParseResult.Ok(entries, daysAgo, every, why, where ?: unknownPlace(entries, line), time)
         }
     } catch (e: Either) {
-        ParseResult.Which(e.entries, takeDay(takeTime(tidy(text)).first, today).second)
+        ParseResult.Which(e.entries, takeDay(takeTime(tidy(given)).first, today).second)
     } catch (e: CountIt) {
         ParseResult.Count(listOf(e.account to e.amount))
     } catch (e: WhoIsIt) {
@@ -439,6 +440,13 @@ class Parser(
 
     /** Part of a sum and the account it belongs to. Without an amount or share it is whatever is left. */
     private class Portion(val account: Long, val minor: Long? = null, val share: BigDecimal? = null)
+
+    /** "336 ammu pays back 300", "336, 300 from ammu later": the same as "ammu will give 300". */
+    private fun comesBack(said: String): String {
+        val who = people.keys.filter { it.isNotBlank() }.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }.ifEmpty { return said }
+        return said.replace(Regex("(?<=\\d)[ ,]+(?:and |but )?($who) (?:pays?|gives?)(?: me)? back (\\d[\\d.,]*)$", I), ", $1 will give $2")
+            .replace(Regex("(?<=\\d)[ ,]+(?:and |but )?(\\d[\\d.,]*) (?:comes? |is )?(?:back )?from ($who)(?: later| back)$", I), ", $2 will give $1")
+    }
 
     private fun portioned(text: String): List<Entry>? {
         val parts = parts(readable(text))
@@ -1423,10 +1431,12 @@ class Parser(
         val amount = tokens.singleOrNull { it.amount != null } ?: throw Unreadable("Add one amount at a time for ${book.name(pot)}.")
         betweenPots(tokens)?.let { (from, to) -> return book.move(amount.amount!!, from, to) }
         val cameIn = amount.plus || tokens.any { it.word in words.received || it.word in words.income || it.word in setOf("sent", "deposited") && it != tokens.first() }
-        if (cameIn) return Entry(Kind.HELD_IN, amount.amount!!, pot)
+        // "From bKash" is where it went through: that balance changes too.
+        val through = tokens.firstNotNullOfOrNull { it.account }
+        if (cameIn) return Entry(Kind.HELD_IN, amount.amount!!, pot, paidBackAccount = through, picked = through != null)
         val name = tokens.firstNotNullOfOrNull { it.person }
             ?: noteOf(Line(tokens.filter { it.pot == null && it.amount == null && it.account == null && !isReturn(it) && it.word !in words.lend })).replaceFirstChar { it.uppercase() }
-        return Entry(Kind.HELD_OUT, amount.amount!!, pot, person = name.ifEmpty { null })
+        return Entry(Kind.HELD_OUT, amount.amount!!, pot, person = name.ifEmpty { null }, paidBackAccount = through, picked = through != null)
     }
 
     // ---- "bought rice for 50 on credit from karim", "leo paid for my lunch 12" ----

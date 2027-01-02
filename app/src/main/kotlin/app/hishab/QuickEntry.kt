@@ -17,6 +17,7 @@ import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import app.hishab.core.Category
+import app.hishab.core.AccountType
 import app.hishab.core.Currencies
 import app.hishab.core.Entry
 import app.hishab.core.Kind
@@ -49,6 +50,8 @@ object QuickEntry {
     const val STOPPED = "app.hishab.STOPPED"
     const val KEPT = "app.hishab.KEPT"
     const val TWO = "app.hishab.TWO"
+    /** Money came in and it is said whose it is: "mine", "cash", a pot by its number, or somebody who pays back. */
+    const val WHOSE = "app.hishab.WHOSE"
 
     fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -121,7 +124,7 @@ object QuickEntry {
         broadcast(context, UNDO, PendingIntent.FLAG_IMMUTABLE, notification) { putExtra(IDS, ids.toLongArray()).putExtra(CLOSE, notification) }
 
     /** For the buttons on the reminders. [notification] is the one they are on. */
-    fun answering(context: Context, action: String, about: String, notification: Int): PendingIntent = broadcast(context, action, PendingIntent.FLAG_IMMUTABLE, notification) { putExtra(SAID, about).putExtra(CLOSE, notification) }
+    fun answering(context: Context, action: String, about: String, notification: Int, /** Different for each of several buttons that do the same kind of thing. */ code: Int = notification): PendingIntent = broadcast(context, action, PendingIntent.FLAG_IMMUTABLE, code) { putExtra(SAID, about).putExtra(CLOSE, notification) }
 
     private fun broadcast(context: Context, action: String, flag: Int, code: Int = 0, extras: Intent.() -> Unit = {}): PendingIntent =
         PendingIntent.getBroadcast(
@@ -207,6 +210,20 @@ object QuickEntry {
                 val (was, new) = intent.getStringExtra(SAID).orEmpty().split(" ").map(app.hishab.core.Twice::unpack).let { it.getOrNull(0) to it.getOrNull(1) }
                 if (was != null && new != null) store.two(was, new)
                 context.getSystemService<NotificationManager>()!!.cancel(intent.getIntExtra(CLOSE, 0))
+                showIdle(context, store)
+            }
+            WHOSE -> {
+                val (id, who) = intent.getStringExtra(SAID).orEmpty().split("\t", limit = 2).let { it[0].toLongOrNull() to it.getOrElse(1) { "" } }
+                val state = store.state.first(); val close = intent.getIntExtra(CLOSE, 0)
+                state?.entries?.find { it.id == id && it.kind == Kind.INCOME }?.let { e ->
+                    val new = when {
+                        who == "cash" -> state.book.accounts.find { it.type == AccountType.CASH }?.let { e.copy(kind = Kind.TRANSFER, account = it.id, toAccount = e.account, picked = true) }
+                        who.startsWith("pot ") -> e.heldBy(who.drop(4).toLong())
+                        who.startsWith("back ") -> e.copy(kind = Kind.REPAY, person = who.drop(5), note = "")
+                        else -> null
+                    }
+                    if (new != null) { store.fix(e, new); Reminders.show(context, close, "Got it", new.describe(state.book), answers = emptyList()) } else context.getSystemService<NotificationManager>()!!.cancel(close)
+                }
                 showIdle(context, store)
             }
             STOPPED, KEPT -> {

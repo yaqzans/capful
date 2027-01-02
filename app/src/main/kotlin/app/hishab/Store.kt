@@ -292,7 +292,9 @@ class Store(private val database: HishabDatabase, private val now: () -> Long = 
     /** With [every] it also goes on the list of bills, for the next time. */
     suspend fun add(new: List<Entry>, daysAgo: Int = 0, every: Every? = null, time: Int? = null): List<Entry> = database.withTransaction {
         val at = moment(daysAgo, time)
-        val stamped = new.map { it.copy(id = 0, at = at) }
+        // Paid out of what is held, and nobody said from where: from the place where it is.
+        val inside = if (new.any { it.kind == Kind.HELD_OUT && !it.picked }) state.first()?.summary?.inside.orEmpty() else emptyMap()
+        val stamped = new.map { e -> e.copy(id = 0, at = at, paidBackAccount = if (e.kind == Kind.HELD_OUT && !e.picked && e.toAccount == null && e.paidBackAccount == null) inside[e.account]?.maxByOrNull { it.value }?.key else e.paidBackAccount) }
         val day = today().minusDays(daysAgo.toLong())
         val bills = dao.bills().first().map { it.toBill() }
         for (e in stamped) {
@@ -631,7 +633,7 @@ class Store(private val database: HishabDatabase, private val now: () -> Long = 
     }
 
     suspend fun removePot(id: Long) = database.withTransaction {
-        val moved = dao.entries().first().filter { it.toEntry().heldMoves.isNotEmpty() && it.toAccount != null && (it.account == id || it.toAccount == id) }
+        val moved = dao.entries().first().filter { it.toEntry().heldMoves.isNotEmpty() && (it.toAccount != null || it.paidBackAccount != null) && (it.account == id || it.toAccount == id) }
         // Money that went from here to another place is still there, so that has to stay written down, and the name with it.
         val pot = dao.accounts().first().find { it.id == id }
         if (moved.isNotEmpty() && pot != null) dao.updateAccount(pot.copy(closed = true))

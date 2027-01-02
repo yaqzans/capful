@@ -108,7 +108,7 @@ data class Entry(
     val toAccount: Long? = null,
     /** Taken from [account] on top of a TRANSFER. This part is spending. */
     val fee: Long = 0,
-    /** What others gave back for a group EXPENSE, and where it went. */
+    /** What others gave back for a group EXPENSE, and where it went. For held money it is the own place it went [through]. */
     val paidBack: Long = 0,
     val paidBackAccount: Long? = null,
     val category: Category? = null,
@@ -118,7 +118,12 @@ data class Entry(
     val id: Long = 0,
     /** The owner said which account it was, so it teaches more than a guess nobody corrected. */
     val picked: Boolean = false,
+    /** How much of what changed in the own places belongs to others. Worked out by [Ledger.settle], never stored. */
+    val theirs: Long = 0,
 ) {
+    /** Other people's money that came into or left one of the owner's own places, like their wallet, instead of being kept apart. */
+    val through: Long? get() = if ((kind == Kind.HELD_IN || kind == Kind.HELD_OUT) && toAccount == null) paidBackAccount else null
+
     /** How much each account gained or lost. */
     val movements: Map<Long, Long>
         get() {
@@ -128,8 +133,8 @@ data class Entry(
             }
             when (kind) {
                 Kind.OLD_LOAN, Kind.OLD_DEBT, Kind.HELD_MOVE, Kind.GIVE_UP -> Unit
-                Kind.HELD_IN -> toAccount?.let { move(it, -amount) }
-                Kind.HELD_OUT -> toAccount?.let { move(it, amount) }
+                Kind.HELD_IN -> { toAccount?.let { move(it, -amount) }; through?.let { move(it, amount) } }
+                Kind.HELD_OUT -> { toAccount?.let { move(it, amount) }; through?.let { move(it, -amount) } }
                 Kind.OPENING, Kind.INCOME, Kind.REPAY, Kind.CORRECTION, Kind.BORROW -> move(account, amount)
                 Kind.LEND, Kind.PAY_BACK -> move(account, -amount)
                 Kind.EXPENSE -> {
@@ -158,7 +163,8 @@ data class Entry(
     /** Only about other people's money: nothing of the owner's own changed, so it stays out of their history and their days. */
     val aside: Boolean get() = heldMoves.isNotEmpty() && movements.isEmpty()
 
-    val totalChange: Long get() = movements.values.sum()
+    /** What changed for the owner. Other people's money passing through is not theirs. */
+    val totalChange: Long get() = movements.values.sum() - theirs
 
     val spending: Long
         get() = when (kind) {

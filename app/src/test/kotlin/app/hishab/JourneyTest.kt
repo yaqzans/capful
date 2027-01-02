@@ -435,7 +435,7 @@ class JourneyTest : Screens() {
         life(opening); show()
         val before = balance(cash)
         press("Number pad"); pad("300"); tapLast("I get it back"); picture("5-entry-back"); tapLast("Someone else"); write("Ammu"); tapLast("That's who")
-        need("Ammu pays me back"); tapLast("Food"); need("Ammu owes you"); saveIt()
+        need("How much does Ammu pay back?"); tap("Done"); need("Ammu pays me back"); tapLast("Food"); need("Ammu owes you"); saveIt()
         latest()[0].let { assertEquals(Kind.LEND, it.kind); assertEquals("Ammu", it.person); assertEquals(30_000L, it.amount); assertEquals(Category.FOOD, it.category) }
         assertEquals(before - 30_000, balance(cash)); assertEquals(0L, state().summary.todaySpending); assertEquals(30_000L, state().summary.owed.single().second)
         press("Close")
@@ -592,6 +592,34 @@ class JourneyTest : Screens() {
     }
     private fun slide(to: Float) { compose.onNodeWithContentDescription("How much to save each month").performTouchInput { click(Offset(17f + (width - 34f) * to, height / 2f)) }; settle() }
     private fun down() { compose.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performTouchInput { down(center); repeat(14) { moveBy(Offset(0f, -40f)); advanceEventTime(20) }; up() }; settle() }
+
+    private fun part(of: String) { compose.onAllNodes(hasText(of, substring = true) and hasClickAction())[0].performClick(); settle() }
+
+    /** 336 was paid, Sam gives 300 back. On the number pad, and afterwards on the entry itself. */
+    @Test fun aPartComesBack() {
+        usualLife(); show(); press("Number pad"); pad("336"); tap("I get it back"); tap("Sam"); need("How much does Sam pay back?"); pad("300"); picture("part-pad"); tap("Done"); tap("Shopping"); picture("part-ready"); part("Save: Sam owes")
+        val (own, lent) = state().entries.single { it.kind == Kind.EXPENSE && it.amount == 3_600L } to state().entries.single { it.kind == Kind.LEND && it.amount == 30_000L }; assertEquals(listOf(Kind.EXPENSE, 3_600L, Kind.LEND, 30_000L, "Sam"), listOf<Any?>(own.kind, own.amount, lent.kind, lent.amount, lent.person))
+        press("Close"); say("shoes 90"); tap("I get it back"); tap("Sam"); tap("Only a part"); tap("All of it"); pad("60"); picture("part-fix"); tap("Save")
+        assertTrue(state().entries.any { it.kind == Kind.EXPENSE && it.amount == 3_000L && it.note == "shoes" }); assertTrue(state().entries.any { it.kind == Kind.LEND && it.amount == 6_000L && it.note == "shoes" && it.person == "Sam" })
+    }
+
+    /** Somebody else's money, from the normal number pad and through an own place: that balance moves, nothing is earned or spent. */
+    @Test fun theirMoneyFromThePad() {
+        usualLife(); show(); val pot = state().book.pots.first(); val total = state().summary.total; val spent = state().summary.todaySpending; val cash = state().book.accounts.first { it.type == AccountType.CASH }; val had = balance(cash); val held = state().summary.held[pot.id] ?: 0
+        press("Number pad"); pad("31"); tap("My money"); picture("whose-pad"); tap(pot.name); picture("whose-ready"); tap("From Cash".takeIf { there(it) } ?: "Kept apart"); picture("whose-place"); tap("Cash"); part("Save: ${pot.name}")
+        assertEquals(had - 3_100, balance(cash)); assertEquals(held - 3_100, state().summary.held[pot.id]); assertEquals(spent, state().summary.todaySpending); picture("whose-saved")
+        press("Close"); press("Number pad"); tap("Got"); pad("500"); tap("My money"); tap(pot.name); part("for ${pot.name}")
+        assertEquals("in the wallet, but not theirs to have", total - 3_100, state().summary.total); assertEquals(held - 3_100 + 50_000, state().summary.held[pot.id])
+        press("Close"); tap("Money"); find(pot.name); tap(pot.name); need("Where it is"); picture("whose-pot"); tap("Pay someone"); need("Paid from"); picture("whose-pay")
+    }
+
+    /** It was written down as their own, and wasn't. */
+    @Test fun whoseMoneyWasIt() {
+        usualLife(); show(); val pot = state().book.pots.first(); val before = state().summary.monthIncome
+        say("got 500 from freelance work"); assertTrue(state().summary.monthIncome > before); val e = state().entries.first { it.kind == Kind.INCOME && it.amount == 50_000L }
+        press("Close"); find("Latest"); tap("Freelance work"); tap("Mine"); picture("whose-fix"); tap(pot.name)
+        assertEquals(before, state().summary.monthIncome); state().entries.single { it.id == e.id }.let { assertEquals(Kind.HELD_IN to e.account, it.kind to it.through) }
+    }
 
     /** Any section, only where they want one, and one that is over takes from one with room. */
     @Test fun theLimits() {

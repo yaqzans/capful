@@ -260,7 +260,7 @@ class Ask(private val book: Book, private val entries: List<Entry>, private val 
     private fun afford(price: Long?): String {
         val end = today.withDayOfMonth(today.lengthOfMonth())
         val due = bills.sumOf { b -> generateSequence(b) { it.copy(next = it.following) }.takeWhile { it.next <= end }.sumOf { it.amount } }
-        val free = book.accounts.filter { it.type.spendable }.sumOf { summary.accounts[it.id] ?: 0 } - due
+        val free = book.accounts.filter { it.type.spendable }.sumOf { (summary.accounts[it.id] ?: 0) - summary.theirs(it.id) } - due
         val days = end.dayOfMonth - today.dayOfMonth + 1
         val after = if (due > 0) " after your bills" else ""
         fun rest(left: Long) = "${money.format(left)} left$after for ${if (days == 1) "today" else "$days days"}" + if (days > 1) ", about ${money.format(left / days / money.one * money.one)} a day" else ""

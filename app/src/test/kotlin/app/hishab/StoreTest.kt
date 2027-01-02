@@ -56,6 +56,22 @@ class StoreTest {
     private suspend fun state() = store.state.first()!!
     private suspend fun balance(name: String) = state().let { s -> s.summary.accounts[s.book.accounts.single { it.name == name }.id] }
 
+    /** A brother puts 5,000 on the wallet for somebody else. It asks whose it is, and one touch on the notification puts it right. */
+    @Test fun whoseMoneyCameIn() = ready {
+        val pot = store.addPot("Game night", 900_00); val wallet = state().book.accounts.single { it.name == "PayPal" }.id; val total = state().summary.total; val cash = balance("Cash")
+        suspend fun came(n: Int): Entry { store.hear("PayPal: Cash In USD $n.00 from 01700000000 successful. Fee USD 0.00. Ref A$n", "PayPal", "sms:paypal"); return state().entries.maxBy { it.id } }
+        fun press(e: Entry, who: String) = Intent(QuickEntry.WHOSE).putExtra("said", "${e.id}\t$who")
+        val e = came(50); assertEquals("not moved from their own cash", listOf<Any?>(Kind.INCOME, 5_000L, wallet), listOf(e.kind, e.amount, e.account)); assertEquals(cash, balance("Cash"))
+        QuickEntry.handle(app, store, press(e, "pot $pot"))
+        assertEquals("the wallet has it", 25_000L, balance("PayPal")); assertEquals("and it isn't theirs", total, state().summary.total); assertEquals(90_000L + 5_000, state().summary.held[pot]); assertEquals(0L, state().summary.monthIncome)
+        // Paid out without saying from where: from the wallet it is in.
+        store.add(listOf(Entry(Kind.HELD_OUT, 5_000, pot, person = "Salary"))); assertEquals(20_000L, balance("PayPal")); assertEquals(total, state().summary.total)
+        val own = came(70); QuickEntry.handle(app, store, press(own, "cash")); assertEquals("their own cash after all", cash!! - 7_000, balance("Cash")); assertEquals(total, state().summary.total)
+        val sam = came(20); QuickEntry.handle(app, store, press(sam, "back Sam")); assertEquals(3_000L, state().summary.owed.single { it.first == "Sam" }.second)
+        // Everything is still there after a backup.
+        val text = store.export()!!; val before = state().summary; store.import(text); assertEquals(before.total, state().summary.total); assertEquals(before.held, state().summary.held)
+    }
+
     @Test fun nothingWorksBeforeSetup() = runBlocking {
         assertNull(store.state.first())
         assertEquals(Reply.Tone.LOST, store.chat.say("coffee 5")?.tone)

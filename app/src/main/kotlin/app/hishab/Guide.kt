@@ -51,7 +51,7 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
         Section("Writing something down") {
             line(R.drawable.ic_mic, "Say it or type it", "“Lunch 12, bus 2”. A whole day at once is fine too.")
             line(R.drawable.ic_keypad, "Or tap it", "The dots next to the microphone open the number pad. Pick what it was for, then Save.")
-            line(R.drawable.ic_restore, "Somebody pays you back", "“Burger 300 that Sam will pay for”, or “I get it back” on the number pad.")
+            line(R.drawable.ic_restore, "Somebody pays you back", "“Shoes 336, Sam will give 300”: the other 36 is yours. Or “I get it back” on the number pad, all of it or a part.")
             line(R.drawable.ic_pencil, "Something is wrong", "Touch any line to change it, or say “no, it was 6”.")
             line(R.drawable.ic_trash, "Remove or repeat", "In History, slide a line left to remove it and right to do it again.", last = true)
         }
@@ -96,7 +96,7 @@ internal fun GuideScreen(open: (Over) -> Unit, onClose: () -> Unit) = Page("How 
         }
         Section("Places and people") {
             line(R.drawable.ic_cash, "Move money", "On Money, hold a block and drag it onto another one.")
-            line(R.drawable.ic_lock, "Held for others", "Money that isn't yours. It can move to another one, or to a place of your own.")
+            line(R.drawable.ic_lock, "Held for others", "Money that isn't yours, never counted as spent or earned. On the number pad touch “My money” and pick whose it is. Say if it went through your cash or wallet, and that balance follows.")
             line(R.drawable.ic_pencil, "The amount is wrong", "Touch the block, then “Fix the amount”.")
             line(R.drawable.ic_people, "Lend, borrow, settle", "On Money, under “Between you and people”.")
             line(R.drawable.ic_lend, "Borrowed for something", "“Borrowed 30 from Sam for a cake” counts as food now, and leaves your total when you pay Sam back.")

@@ -1,5 +1,6 @@
 package app.hishab
 
+import app.hishab.core.AccountType
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
@@ -287,10 +288,16 @@ internal fun PotScreen(state: HomeState, pot: Account, actions: Actions, open: (
                 Small("Remove") { actions.removePot(pot.id); onClose() }
             }
         } else Row(Modifier.padding(start = Side, end = Side, top = 16.dp), Arrangement.spacedBy(8.dp)) {
-            BigButton("Pay someone", Modifier.weight(1f)) { asking = Entry(Kind.HELD_OUT, 0, pot.id) }
+            BigButton("Pay someone", Modifier.weight(1f)) { asking = Entry(Kind.HELD_OUT, 0, pot.id, paidBackAccount = state.where(pot.id)) }
             BigButton("Money came in", Modifier.weight(1f), quiet = true) { asking = Entry(Kind.HELD_IN, 0, pot.id) }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 18.dp, bottom = 16.dp)) {
+            val places = state.summary.inside[pot.id].orEmpty().toList().sortedByDescending { it.second }
+            if (places.isNotEmpty() && !state.settings.hidden) item { Section("Where it is") {
+                val apart = left - places.sumOf { it.second }
+                places.forEach { (id, n) -> Item({ Tile((state.book.accounts.find { it.id == id }?.type ?: AccountType.CASH).icon) }, "In ${state.book.name(id)}", "", money.format(n), last = apart <= 0 && id == places.last().first) }
+                if (apart > 0) Item({ Tile(pot.type.icon) }, "Kept apart", "", money.format(apart), last = true)
+            } }
             val came = history.filter { it.here() > 0 }; val went = history.filter { it.here() < 0 }
             if (history.isEmpty()) item {
                 Section("How it works") {
@@ -299,7 +306,7 @@ internal fun PotScreen(state: HomeState, pot: Account, actions: Actions, open: (
                     Item({ Tile(R.drawable.ic_message) }, "Show everybody", "Send the list to the group when you like", last = true)
                 }
             } else item {
-                Column(Modifier.padding(start = Side, end = Side, bottom = 10.dp)) {
+                Column(Modifier.padding(start = Side, end = Side, top = if (places.isEmpty()) 0.dp else 18.dp, bottom = 10.dp)) {
                     if (!state.settings.hidden) {
                         PartsBar(listOf(left.coerceAtLeast(0), went.sumOf { it.amount }))
                         Text("${money.format(came.sumOf { it.here() })} came in" + (came.mapNotNull { it.person?.lowercase() }.distinct().size.takeIf { it > 0 }?.let { " from $it" } ?: "") + ", ${money.format(went.sumOf { it.amount })} ${if (went.any { it.toAccount != null }) "went out" else "handed out"}", Modifier.padding(top = 8.dp), colors.dim, style = Type.small)
@@ -317,7 +324,7 @@ internal fun PotScreen(state: HomeState, pot: Account, actions: Actions, open: (
             }
             items(history, key = { it.id }) { e ->
                 Item(
-                    { Mark(e) }, if (e.here() > 0 && e.person != null) "${e.person} paid in" else e.title(state.book), state.sayDay(state.day(e)), if (state.settings.hidden) HIDDEN else if (e.here() > 0) money.formatSigned(e.here()) else money.format(e.amount),
+                    { Mark(e) }, if (e.here() > 0 && e.person != null) "${e.person} paid in" else e.title(state.book), state.sayDay(state.day(e)) + (e.through?.let { " · " + state.book.name(it) } ?: ""), if (state.settings.hidden) HIDDEN else if (e.here() > 0) money.formatSigned(e.here()) else money.format(e.amount),
                     color = if (e.here() > 0) colors.good else colors.text, last = e == history.last(), label = "Change", onClick = { asking = e },
                 )
             }
@@ -334,17 +341,31 @@ internal fun PotAmount(state: HomeState, entry: Entry, onSave: (Entry) -> Unit, 
     val ends = state.book.ends(entry)
     var text by rememberSaveable { mutableStateOf(if (entry.amount > 0) money.toTyped(entry.amount) else "") }
     var name by rememberSaveable { mutableStateOf(entry.person.orEmpty()) }
+    var place by rememberSaveable { mutableStateOf(entry.paidBackAccount) }
     BackHandler(onBack = onClose)
     val amount = money.parse(text) ?: 0
     // While fixing an old entry, its own amount is still there to give.
     val left = (state.summary.held[pot] ?: 0) + (if (out) entry.amount else 0)
     AskAmount(
         if (ends != null) "How much was moved?" else if (out) "How much did they get?" else "How much came in?", money, text, { text = it }, "Save",
-        { onSave(entry.copy(amount = amount, person = name.trim().ifEmpty { null })) }, onClose,
+        { onSave(entry.copy(amount = amount, person = name.trim().ifEmpty { null }, paidBackAccount = if (ends == null) place else entry.paidBackAccount, picked = true)) }, onClose,
         hint = if (ends != null) "From ${state.book.name(ends.first)} to ${state.book.name(ends.second)}" else if (!out) "Into ${state.book.name(pot)}" else if (amount > left) "That's more than the ${money.format(left)} left" else "${money.format(left)} left in ${state.book.name(pot)}",
         enabled = amount > 0,
         corner = { if (entry.id != 0L) IconButton(R.drawable.ic_trash, "Delete", color = colors.bad, onClick = onDelete) },
-    ) { if (ends == null) NameField(name, if (out) "Who got it? You can skip this" else "Who paid it? You can skip this", Modifier.padding(bottom = 12.dp)) { name = it } }
+    ) { if (ends == null) Through(state, out, place, Modifier.padding(bottom = 14.dp)) { place = it }; if (ends == null) NameField(name, if (out) "Who got it? You can skip this" else "Who paid it? You can skip this", Modifier.padding(bottom = 12.dp)) { name = it } }
+}
+
+/** Where most of what is held for them is, when it is in one of the owner's own places. */
+internal fun HomeState.where(pot: Long): Long? = summary.inside[pot]?.maxByOrNull { it.value }?.key
+
+/** Which of the owner's own places it goes through. That balance changes too, but it is never counted as spent or earned. */
+@Composable
+internal fun Through(state: HomeState, out: Boolean, current: Long?, modifier: Modifier = Modifier, onPick: (Long?) -> Unit) = Column(modifier.fillMaxWidth()) {
+    Text(if (out) "Paid from" else "Came into", Modifier.fillMaxWidth().padding(bottom = 8.dp), colors.dim, style = Type.small, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    Chips(center = true) {
+        state.book.accounts.filter { it.type.spendable && it.type != AccountType.CREDIT }.forEach { a -> Chip(a.name, a.type.icon, on = current == a.id) { onPick(a.id) } }
+        Chip("Kept apart", AccountType.HELD.icon, on = current == null) { onPick(null) }
+    }
 }
 
 @Composable

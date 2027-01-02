@@ -167,6 +167,8 @@ data class HomeState(
         private val LOOSE = setOf(null, app.hishab.core.Category.SHOPPING, app.hishab.core.Category.OTHER, app.hishab.core.Category.FUN, app.hishab.core.Category.HEALTH)
         fun of(book: Book, entries: List<Entry>, learned: Map<String, Learned>, now: Instant, zone: ZoneId, settings: Settings = Settings(), bills: List<Bill> = emptyList()): HomeState {
             val today = now.atZone(zone).toLocalDate()
+            // Whose money it is, worked out once for every page.
+            val (entries, _) = Ledger.settle(entries)
             return HomeState(
                 book, entries, learned, Ledger.summarize(entries, today, zone),
                 Ledger.suggestions(entries, now.toEpochMilli(), zone), today, zone,
@@ -245,6 +247,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app), Actions {
     override fun closeReply() { putAway?.cancel(); store.chat.close() }
     override fun add(entries: List<Entry>, daysAgo: Int, every: Every?) = change { told(store.add(entries, daysAgo, every), byHand = true) }
     override fun undo() = change { store.chat.undo() }
+    override fun split(old: Entry, parts: List<Entry>) = change { told(store.replace(listOf(old), parts), byHand = true) }
     override fun fix(old: Entry, new: Entry) = change { store.chat.learnFrom(old, new); store.fix(old, new); store.chat.fixed(new); putAwayLater() }
     override fun delete(entry: Entry) = change { store.delete(listOf(entry)); store.chat.gone(entry.id) }
     override fun always(key: String?, account: Long?) = change { store.always(key, account) }

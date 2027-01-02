@@ -109,7 +109,7 @@ class Ahead(private val book: Book, private val entries: List<Entry>, private va
     val dueFrom: Map<Long, Long> = bills.groupBy { it.account }.mapValues { (_, some) -> some.sumOf { b -> generateSequence(b) { it.copy(next = it.following) }.dropWhile { it.next <= today }.takeWhile { it.next < (payday ?: today.withDayOfMonth(1).plusMonths(1)) }.sumOf { it.amount } } }.filterValues { it > 0 }
 
     /** What is in the places that everyday things are paid from. */
-    val spendable: Long = book.accounts.filter { it.type.spendable }.sumOf { summary.accounts[it.id] ?: 0 }
+    val spendable: Long = book.accounts.filter { it.type.spendable }.sumOf { (summary.accounts[it.id] ?: 0) - summary.theirs(it.id) }
     val nights: Long = (until.toEpochDay() - today.toEpochDay()).coerceAtLeast(1)
     /** They said that it varies, so nothing is counted on. */
     val varies: Boolean = said == Payday.Never

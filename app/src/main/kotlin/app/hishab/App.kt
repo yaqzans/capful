@@ -88,6 +88,7 @@ interface Actions {
     fun undo()
     fun add(entries: List<Entry>, daysAgo: Int = 0, every: Every? = null)
     fun fix(old: Entry, new: Entry)
+    fun split(old: Entry, parts: List<Entry>)
     fun delete(entry: Entry)
     fun always(key: String?, account: Long?)
     fun count(account: Long, amount: Long, quietly: Boolean = false)
@@ -315,7 +316,7 @@ private fun OverScreen(over: Over, state: HomeState, actions: Actions, local: St
         is Over.New -> EntryScreen(state, mode = over.mode, from = over.from, onSave = ::save, onPerson = { open(Over.Give(null, it)) }, onSections = { open(Over.Sections) }, onClose = close)
         is Over.Fix -> state.entries.find { it.id == over.id }?.let { entry ->
             if (entry.heldMoves.isNotEmpty()) PotAmount(state, entry, { actions.fix(entry, it); close() }, { actions.delete(entry); close() }, close)
-            else FixScreen(state, entry, { actions.fix(entry, it); close() }, { actions.delete(entry); close() }, { actions.add(listOf(entry.again())); home() }, over.amount, over.back, close)
+            else FixScreen(state, entry, { actions.fix(entry, it); close() }, { actions.delete(entry); close() }, { actions.add(listOf(entry.again())); home() }, over.amount, over.back, { actions.split(entry, it); close() }, close)
         }
         is Over.Move -> MoveScreen(state, over, { save(it) }, { open(Over.New(Mode.MOVE, it)) }, close)
         Over.History -> HistoryScreen(state, looking, onLook, close, actions) { open(Over.Fix(it.id)) }

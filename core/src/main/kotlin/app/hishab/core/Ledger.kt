@@ -28,11 +28,39 @@ data class Summary(
     val daily: List<Long> = emptyList(),
     /** What is left in each pot of other people's money. */
     val held: Map<Long, Long> = emptyMap(),
-)
+    /** Where that is, as far as it is in the owner's own places: for each pot how much is in which place. */
+    val inside: Map<Long, Map<Long, Long>> = emptyMap(),
+) {
+    /** How much in this place belongs to others. */
+    fun theirs(account: Long): Long = inside.values.sumOf { it[account] ?: 0 }
+}
 
 object Ledger {
+    /**
+     * Follows other people's money through the owner's own places, so that it is in the balance of the place but never in what the owner has.
+     * What goes out is theirs as long as there is some of it in that place. Beyond that the owner's own money was used for them.
+     */
+    fun settle(entries: List<Entry>): Pair<List<Entry>, Map<Long, Map<Long, Long>>> {
+        if (entries.none { it.through != null }) return entries to emptyMap()
+        val inside = mutableMapOf<Long, MutableMap<Long, Long>>(); val held = mutableMapOf<Long, Long>(); val theirs = java.util.IdentityHashMap<Entry, Long>()
+        for (e in entries.sortedWith(compareBy({ it.at }, { it.id }))) {
+            if (e.heldMoves.isEmpty()) continue
+            e.heldMoves.forEach { (pot, n) -> held.merge(pot, n, Long::plus) }
+            var change = 0L; val here = inside.getOrPut(e.account) { mutableMapOf() }
+            e.through?.let { place -> val n = if (e.kind == Kind.HELD_IN) e.amount else -minOf(e.amount, here[place] ?: 0); here.merge(place, n, Long::plus); change += n }
+            // There is never more of it in the places than there is of it.
+            for (pot in e.heldMoves.keys) {
+                val some = inside[pot] ?: continue; var over = some.values.sum() - maxOf(held[pot] ?: 0, 0)
+                while (over > 0) { val (place, n) = some.maxByOrNull { it.value } ?: break; val less = minOf(n, over); if (less <= 0) break; some[place] = n - less; over -= less; change -= less }
+            }
+            if (change != 0L) theirs[e] = change
+        }
+        return entries.map { e -> theirs[e]?.let { e.copy(theirs = it) } ?: if (e.theirs != 0L) e.copy(theirs = 0) else e } to inside.mapValues { (_, m) -> m.filterValues { it > 0 } }.filterValues { it.isNotEmpty() }
+    }
+
     fun summarize(entries: List<Entry>, today: LocalDate, zone: ZoneId): Summary {
-        val ordered = entries.sortedWith(compareBy({ it.at }, { it.id }))
+        val (settled, inside) = settle(entries)
+        val ordered = settled.sortedWith(compareBy({ it.at }, { it.id }))
         val accounts = mutableMapOf<Long, Long>()
         val old = mutableMapOf<String, Long>()
         val new = mutableMapOf<String, Long>()
@@ -112,10 +140,10 @@ object Ledger {
             .map { (names[it] ?: it) to (old[it] ?: 0) + (new[it] ?: 0) }
             .filter { it.second > 0 }.sortedByDescending { it.second }
         return Summary(
-            accounts, accounts.values.sum(), change, income, spending, todaySpending,
+            accounts, accounts.values.sum() - inside.values.sumOf { it.values.sum() }, change, income, spending, todaySpending,
             categories.toList().sortedByDescending { it.second }, loanChange, usualByNow(ordered, today, zone), owed,
             borrowed.map { (names[it.key] ?: it.key) to it.value }.filter { it.second > 0 }.sortedByDescending { it.second },
-            history(ordered, today, zone), daily.toList(), held,
+            history(ordered, today, zone), daily.toList(), held, inside,
         )
     }
 
@@ -239,7 +267,7 @@ fun Entry.describe(book: Book): String {
         Kind.PAY_BACK -> "Pay $person back $money"
         Kind.GIVE_UP -> "$person won't pay back $money"
         Kind.HELD_MOVE -> "$money from $from to ${book.name(toAccount)}"
-        Kind.HELD_IN -> if (toAccount != null) "$money from ${book.name(toAccount)} to $from" else "$money into $from, held for others"
-        Kind.HELD_OUT -> if (toAccount != null) "$money from $from to ${book.name(toAccount)}" else "Pay ${person ?: "out"} $money from $from"
+        Kind.HELD_IN -> if (toAccount != null) "$money from ${book.name(toAccount)} to $from" else "$money for $from" + (through?.let { ", into ${book.name(it)}" } ?: ", held for others")
+        Kind.HELD_OUT -> if (toAccount != null) "$money from $from to ${book.name(toAccount)}" else "Pay ${person ?: "out"} $money of $from" + (through?.let { ", from ${book.name(it)}" } ?: "")
     }
 }

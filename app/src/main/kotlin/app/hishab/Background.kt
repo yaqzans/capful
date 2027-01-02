@@ -1,5 +1,6 @@
 package app.hishab
 
+import app.hishab.core.Kind
 import android.util.SizeF
 import android.graphics.Path
 import android.graphics.Paint
@@ -376,7 +377,15 @@ class MessageReceiver : BroadcastReceiver() {
             val state = store.state.first() ?: return
             val h = store.hear(text, sender, source) ?: return
             val id = 4000 + (h.entry.id % 1000).toInt()
-            if (h.added) Reminders.show(context, id, "Added from a message", h.entry.describe(state.book), listOf(h.entry.id))
+            val e = h.entry
+            if (h.added && e.kind == Kind.INCOME) {
+                // Somebody sent it. Only the owner knows whose it is, and that is one touch here.
+                fun button(label: String, who: String, n: Int) = label to QuickEntry.answering(context, QuickEntry.WHOSE, "${e.id}\t$who", id, id * 10 + n)
+                val back = state.summary.owed.firstOrNull { it.first != app.hishab.core.Parser.FRIENDS }?.first
+                val buttons = listOfNotNull(button("Mine", "mine", 1), state.book.pots.firstOrNull()?.let { button(it.name, "pot ${it.id}", 2) },
+                    if (Regex("\\bcash ?in\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) button("My own cash", "cash", 3) else back?.let { button("$it paid back", "back $it", 3) })
+                Reminders.show(context, id, if (state.settings.quiet) "Money came in" else "${state.book.money.format(e.amount)} came into ${state.book.name(e.account)}", "Whose is it?", answers = buttons)
+            } else if (h.added) Reminders.show(context, id, "Added from a message", h.entry.describe(state.book), listOf(h.entry.id))
             else if (!h.certain) Reminders.show(context, id, "Counted once", "${h.entry.describe(state.book)}. You were told about it twice.", answers = listOf("It was two" to QuickEntry.answering(context, QuickEntry.TWO, app.hishab.core.Twice.pack(h.was) + " " + app.hishab.core.Twice.pack(h.new), id)))
             else return
             Reminders.payday(context, store)

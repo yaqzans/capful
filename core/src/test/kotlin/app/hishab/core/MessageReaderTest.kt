@@ -23,7 +23,7 @@ class MessageReaderTest {
         )
         assertEquals(Entry(Kind.EXPENSE, 50_500, 4, note = ""), read("Send Money Tk 500.00 to 01700000000 successful. Ref 1. Fee Tk 5.00. Balance Tk 1,000.00. TrxID 8AB")!!.entry)
         assertEquals(Entry(Kind.TRANSFER, 200_000, 4, toAccount = 1, fee = 3_700), read("Cash Out Tk 2,000.00 to 01700000000 successful. Fee Tk 37.00. Balance Tk 100.00.")!!.entry)
-        assertEquals(Entry(Kind.TRANSFER, 100_000, 1, toAccount = 4), read("Cash In Tk 1,000.00 from 01700000000 successful. Fee Tk 0.00. Balance Tk 1,100.00.")!!.entry)
+        assertEquals("somebody sent it", Entry(Kind.INCOME, 100_000, 4), read("Cash In Tk 1,000.00 from 01700000000 successful. Fee Tk 0.00. Balance Tk 1,100.00.")!!.entry)
         assertEquals(Entry(Kind.INCOME, 100_000, 4, note = ""), read("You have received Tk 1,000.00 from 01700000000. Fee Tk 0.00. Balance Tk 2,000.00.")!!.entry)
         assertEquals(Entry(Kind.REPAY, 100_000, 4, person = "Sam"), read("You have received Tk 1,000.00 from SAM. Balance Tk 2,000.00.")!!.entry)
     }
